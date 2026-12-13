@@ -1114,7 +1114,7 @@ function renderShell() {
     `<div class="nav-sec">Folders</div>` + FOLDERS.map(([k, l, f]) => `<a href="#${k}" data-folder-drop="${f}" class="${App.route === k ? "active" : ""}" title="${l} — drop images here">${icon(FOLDER_ICON[f])}<span>${l}</span><em class="nav-count">${(counts[f] || 0) + (App.uploading[f] || 0)}</em></a>`).join("");
   const m = Store.mode;
   $("#store-status").innerHTML = (m === "idb" ? '<span class="store-pill" title="Your data never leaves this device. Export a backup from Settings."><i class="dot ok"></i>Saved privately in this browser</span>'
-    : '<span class="store-pill"><i class="dot"></i>Not saved (browser storage blocked)</span>') + creditHTML();
+    : '<span class="store-pill"><i class="dot"></i>Not saved (browser storage blocked)</span>');
 }
 
 function renderTopbar(title, showFilters = true) {
@@ -2160,7 +2160,7 @@ DEFAULT_SETTINGS.instruments = { ES: { rt: "", risk: "", pv: 50 }, MES: { rt: ""
 function creditHTML() {
   if (!CREDIT.name) return "";
   const n = esc(CREDIT.name);
-  return `<div class="small" style="color:var(--side-text)">Made by ${CREDIT.url ? `<a href="${esc(CREDIT.url)}" target="_blank" rel="noopener" style="color:var(--accent-2)">${n}</a>` : n}</div>`;
+  return `<p class="small muted" style="text-align:center;margin:22px 0 6px">Made by ${CREDIT.url ? `<a href="${esc(CREDIT.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${n}</a>` : n}</p>`;
 }
 
 /* ---------- Downloads: plain browser download ---------- */
@@ -2763,6 +2763,7 @@ function pageReading(c) {
     else body = `<p class="small t2" style="margin:0">On a phone, open this page and add it to your Home Screen so the journal opens like an app and your browser never clears your data. In Chrome or Edge on a computer, you can also use <b>Install</b> in the address bar.</p>`;
     c.insertAdjacentHTML("beforeend", `<div class="card" id="inst-sec" style="margin-top:16px"><div class="card-h"><h3>Use it like an app</h3></div><div class="card-b">${body}</div></div>`);
     const b = document.getElementById("inst-go"); if (b) b.onclick = oneTap;
+    c.insertAdjacentHTML("beforeend", creditHTML());
   };
 })();
 
