@@ -914,7 +914,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 const DEFAULT_SETTINGS = {
-  defaultRT: 0, defaultRisk: 0, theme: "light",
+  defaultRT: 0, defaultRisk: 0, theme: "light", currency: "USD",
   instruments: { ES: { rt: "", risk: "", pv: 50 }, MES: { rt: "", risk: "", pv: 5 } },
   setups: [
     { id: "db-range", name: "Double Bottom — Range", desc: "Long off a double bottom at range support.", rules: ["Clear range established", "Second low holds the first (no deep undercut)", "Entry on the 5-pt range bar confirmation", "Stop below the double bottom"] },
@@ -944,8 +944,19 @@ function settings() {
 function saveSettingsPatch(patch) { Store.saveSettings({ ...settings(), ...patch }); recompute(); }
 
 /* ---------- Formatting ---------- */
-const fmt$ = (v, dec = 2) => { if (v === null || v === undefined || isNaN(v)) return "—"; const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }); return (v < 0 ? "-$" : "$") + s; };
-const fmt$k = v => Math.abs(v) >= 10000 ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1000).toFixed(1) + "k" : fmt$(v, Math.abs(v) >= 1000 ? 0 : 2);
+const CURRENCIES = {
+  USD: { sym: "$", name: "US dollar" }, EUR: { sym: "€", name: "Euro" }, GBP: { sym: "£", name: "British pound" },
+  CAD: { sym: "C$", name: "Canadian dollar" }, AUD: { sym: "A$", name: "Australian dollar" }, NZD: { sym: "NZ$", name: "New Zealand dollar" },
+  CHF: { sym: "CHF ", name: "Swiss franc" }, JPY: { sym: "¥", name: "Japanese yen", dec: 0 }, INR: { sym: "₹", name: "Indian rupee" },
+  SGD: { sym: "S$", name: "Singapore dollar" }, HKD: { sym: "HK$", name: "Hong Kong dollar" }, ZAR: { sym: "ZAR ", name: "South African rand" },
+  BRL: { sym: "R$", name: "Brazilian real" }, MXN: { sym: "MX$", name: "Mexican peso" }, SEK: { sym: "SEK ", name: "Swedish krona" },
+  PLN: { sym: "zł ", name: "Polish złoty" }, AED: { sym: "AED ", name: "UAE dirham" }
+};
+function curInfo() { const st = Store.state.settings || {}; if (st.currency === "CUSTOM") return { sym: st.currencySym || "$", dec: 2 }; return CURRENCIES[st.currency] || CURRENCIES.USD; }
+const curSym = () => curInfo().sym;
+const curLabel = () => curSym().trim();
+const fmt$ = (v, dec = 2) => { if (v === null || v === undefined || isNaN(v)) return "—"; const ci = curInfo(); if (ci.dec === 0) dec = 0; const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }); return (v < 0 ? "-" : "") + ci.sym + s; };
+const fmt$k = v => Math.abs(v) >= 10000 ? (v < 0 ? "-" : "") + curSym() + (Math.abs(v) / 1000).toFixed(1) + "k" : fmt$(v, Math.abs(v) >= 1000 ? 0 : 2);
 const fmtPct = v => (v === null || v === undefined || isNaN(v)) ? "—" : (v * 100).toFixed(1) + "%";
 const fmtNum = (v, d = 2) => (v === null || v === undefined || isNaN(v)) ? "—" : v === Infinity ? "∞" : (+v).toFixed(d);
 const fmtPts = v => (v >= 0 ? "+" : "") + (+v).toFixed(2);
@@ -1169,7 +1180,7 @@ function renderInner() {
 /* ---------- Dashboard ---------- */
 const UNIT_DEFAULTS = { recent: "R" };
 function unitPref(key) { App.units = App.units || {}; if (!App.units[key]) { const d = UNIT_DEFAULTS[key] || "$"; try { App.units[key] = localStorage.getItem("tj.u." + key) || d; } catch { App.units[key] = d; } } return App.units[key]; }
-function unitToggle(key) { const u = unitPref(key); return `<span class="seg mini" role="group" aria-label="Show in"><button data-ukey="${key}" data-uval="$" class="${u === "$" ? "on" : ""}" title="Dollars">$</button><button data-ukey="${key}" data-uval="R" class="${u === "R" ? "on" : ""}" title="R-multiples">R</button></span>`; }
+function unitToggle(key) { const u = unitPref(key); return `<span class="seg mini" role="group" aria-label="Show in"><button data-ukey="${key}" data-uval="$" class="${u === "$" ? "on" : ""}" title="Money">${esc(curLabel())}</button><button data-ukey="${key}" data-uval="R" class="${u === "R" ? "on" : ""}" title="R-multiples">R</button></span>`; }
 function rNote(trades, useR) { if (!useR) return ""; const closed = trades.filter(t => !t.open), miss = closed.filter(t => t.r === null || t.r === undefined).length;
   if (!closed.length || !miss) return ""; return `<div class="small muted" style="margin-top:6px">${miss === closed.length ? `No trades have a risk set yet. <a href="#config">Set a default risk</a> to see R.` : `${miss} trade${miss === 1 ? "" : "s"} without risk left out.`}</div>`; }
 function kpiUnit() { if (!App.kpiUnit) { try { App.kpiUnit = localStorage.getItem("tj.kpiUnit") || "$"; } catch { App.kpiUnit = "$"; } } return App.kpiUnit; }
@@ -1178,7 +1189,7 @@ function netTile(s, badge) {
   const val = useR ? (s.rCount ? `<div class="val ${plClass(s.rSum)}">${(s.rSum >= 0 ? "+" : "") + s.rSum.toFixed(2)}R</div>` : `<div class="val muted">—</div>`) : `<div class="val ${plClass(s.net)}">${fmt$(s.net)}</div>`;
   const sub = useR ? (s.rCount ? `Avg ${fmtR(s.avgR)} / trade${miss ? ` · ${miss} without risk` : ""}` : `<a href="#config">Set a default risk</a> to see R`) : `Gross ${fmt$(s.gross)} · Fees ${fmt$(s.commission)}`;
   return `<div class="card kpi"><div style="min-width:0;flex:1"><div class="lbl">Net P&L ${badge ? `<span class="badge">${s.count}</span>` : ""}<span class="spacer"></span>
-    <span class="seg mini" role="group" aria-label="Show Net P&L in"><button data-kpi-unit="$" class="${useR ? "" : "on"}" title="Dollars">$</button><button data-kpi-unit="R" class="${useR ? "on" : ""}" title="R-multiples">R</button></span></div>
+    <span class="seg mini" role="group" aria-label="Show Net P&L in"><button data-kpi-unit="$" class="${useR ? "" : "on"}" title="Money">${esc(curLabel())}</button><button data-kpi-unit="R" class="${useR ? "on" : ""}" title="R-multiples">R</button></span></div>
     ${val}<div class="sub">${sub}</div></div></div>`;
 }
 
@@ -1223,7 +1234,7 @@ function calendarHead() {
   if (!App.calMonth) { const last = App.trades.length ? App.trades[App.trades.length - 1].date : isoD(new Date()); App.calMonth = last.slice(0, 7); }
   const [y, m] = App.calMonth.split("-").map(Number), u = calUnit();
   return `<div class="cal-head"><button class="icon-btn" data-cal="-1" aria-label="Previous month">‹</button><span class="m">${MONTHS[m - 1]} ${y}</span><button class="icon-btn" data-cal="1" aria-label="Next month">›</button></div>
-    <div class="row" style="gap:6px"><div class="seg" role="group" aria-label="Show calendar in"><button data-unit="$" class="${u === "$" ? "on" : ""}" title="Show dollars">$</button><button data-unit="R" class="${u === "R" ? "on" : ""}" title="Show R-multiples">R</button></div><button class="btn ghost small" data-cal="0">This month</button></div>`;
+    <div class="row" style="gap:6px"><div class="seg" role="group" aria-label="Show calendar in"><button data-unit="$" class="${u === "$" ? "on" : ""}" title="Show money">${esc(curLabel())}</button><button data-unit="R" class="${u === "R" ? "on" : ""}" title="Show R-multiples">R</button></div><button class="btn ghost small" data-cal="0">This month</button></div>`;
 }
 function calendar(trades) {
   const [y, m] = App.calMonth.split("-").map(Number), useR = calUnit() === "R";
@@ -1251,7 +1262,7 @@ function calendar(trades) {
         <div class="cal-top">${show && avgGrade(d.ts) ? `<span class="grade ${gradeCls(avgGrade(d.ts))}" title="Day grade (average of graded trades)">${avgGrade(d.ts)}</span>` : ""}<span class="dn">${cur.getDate()}</span></div>${show ? `<span class="pl ${has(d) ? plClass(v) : "muted"}">${has(d) ? (useR ? fmtRc(v) : fmt$k(v)) : "no R"}</span><span class="tc">${d.n} trade${d.n > 1 ? "s" : ""} · ${Math.round(d.w / d.n * 100)}%</span>` : ""}</div>`;
       cur.setDate(cur.getDate() + 1);
     }
-    html += `<div class="wk"><span class="wl">Week ${wk++}</span><span class="pl ${plClass(wsum)}">${!wdays ? (useR ? "0R" : "$0") : useR ? fmtRc(wsum) : fmt$k(wsum)}</span><span class="small muted">${wdays} day${wdays === 1 ? "" : "s"}</span></div>`;
+    html += `<div class="wk"><span class="wl">Week ${wk++}</span><span class="pl ${plClass(wsum)}">${!wdays ? (useR ? "0R" : curSym() + "0") : useR ? fmtRc(wsum) : fmt$k(wsum)}</span><span class="small muted">${wdays} day${wdays === 1 ? "" : "s"}</span></div>`;
   }
   html += "</div>";
   if (useR && missing) html += `<div class="small muted" style="margin-top:8px">${missing} trade${missing === 1 ? "" : "s"} this month ${missing === 1 ? "has" : "have"} no initial risk set, so ${missing === 1 ? "it's" : "they're"} left out of the R totals. <a href="#config">Set a default risk</a> or enter it on the trade.</div>`;
@@ -1670,16 +1681,21 @@ function pageConfig(c) {
   const roots = [...new Set([...Object.keys(st.instruments), ...App.trades.map(t => t.root)])].sort();
   c.innerHTML = `<div class="grid g-2">
     <div class="card"><div class="card-h"><h3>Commissions & risk by instrument</h3></div><div class="card-b">
-      <p class="small t2" style="margin-top:0">Every symbol you import gets its own row. <b>Commission</b> is round-turn, per contract (futures) or per share (stocks), and is only used when your export has no commission column. <b>Default risk</b> is in points, or dollars per share for stocks, and is used for R when a trade has no stop entered. <b>$ per point</b> is what a 1-point move is worth for one contract; it's 1 for stocks.</p><p class="small muted inst-swipe">Swipe the table sideways to see all columns.</p>
-      <table class="tbl"><thead><tr><th>Instrument</th><th class="r">Commission $</th><th class="r">Default risk</th><th class="r">$ per point</th></tr></thead><tbody>
+      <p class="small t2" style="margin-top:0">Every symbol you import gets its own row. <b>Commission</b> is round-turn, per contract (futures) or per share (stocks), and is only used when your export has no commission column. <b>Default risk</b> is in points, or price per share for stocks, and is used for R when a trade has no stop entered. <b>${esc(curLabel())} per point</b> is what a 1-point move is worth for one contract; it's 1 for stocks.</p><p class="small muted inst-swipe">Swipe the table sideways to see all columns.</p>
+      <table class="tbl"><thead><tr><th>Instrument</th><th class="r">Commission ${esc(curLabel())}</th><th class="r">Default risk</th><th class="r">${esc(curLabel())} per point</th></tr></thead><tbody>
       ${roots.map(r => { const i = st.instruments[r] || {}; return `<tr><td><b>${esc(r)}</b>${pvGuessed(r, i) ? `<div class="pv-flag" title="This looks like a futures contract the journal doesn't recognize, so it assumed $1 per point. Enter the real value in $ per point or this symbol's P&L will be wrong.">⚠ Set $ per point</div>` : ""}</td><td class="r"><input class="inp" style="width:100px;text-align:right" data-inst="${esc(r)}|rt" value="${esc(i.rt ?? "")}" inputmode="decimal" placeholder="${st.defaultRT || 0}"></td>
         <td class="r"><input class="inp" style="width:90px;text-align:right" data-inst="${esc(r)}|risk" value="${esc(i.risk ?? "")}" inputmode="decimal" placeholder="${st.defaultRisk || "—"}"></td>
         <td class="r"><input class="inp" style="width:90px;text-align:right" data-inst="${esc(r)}|pv" value="${esc(i.pv ?? Core.POINT_VALUES[r] ?? "")}" inputmode="decimal" placeholder="1"></td></tr>`; }).join("")}
       </tbody></table>
-      <div class="row" style="margin-top:12px"><label class="f">Fallback commission $<input class="inp" id="cfg-rt" value="${esc(st.defaultRT || "")}" inputmode="decimal" placeholder="0"></label>
+      <div class="row" style="margin-top:12px"><label class="f">Fallback commission ${esc(curLabel())}<input class="inp" id="cfg-rt" value="${esc(st.defaultRT || "")}" inputmode="decimal" placeholder="0"></label>
       <label class="f">Fallback default risk<input class="inp" id="cfg-risk" value="${esc(st.defaultRisk || "")}" inputmode="decimal" placeholder="none"></label></div>
     </div></div>
     <div style="display:flex;flex-direction:column;gap:18px">
+    <div class="card"><div class="card-h"><h3>Currency</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+      <p class="small t2" style="margin:0">Changes the symbol shown on every P&amp;L number. It doesn't convert anything, so pick the currency your account and exports are in.</p>
+      <div class="row"><label class="f">Account currency<select class="inp" id="cfg-cur">${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${(st.currency || "USD") === k ? "selected" : ""}>${k} (${esc(v.sym.trim())}) ${esc(v.name)}</option>`).join("")}<option value="CUSTOM" ${st.currency === "CUSTOM" ? "selected" : ""}>Other (custom symbol)</option></select></label>
+      <label class="f" style="${st.currency === "CUSTOM" ? "" : "display:none"}">Symbol<input class="inp" id="cfg-cursym" style="width:90px" maxlength="5" value="${esc((st.currencySym || "").trim())}" placeholder="e.g. kr"></label></div>
+    </div></div>
     <div class="card"><div class="card-h"><h3>Mistake tags</h3></div><div class="card-b"><label class="f">One per line<textarea id="cfg-mistakes" style="min-height:170px">${esc(st.mistakes.join("\n"))}</textarea></label></div></div>
     <div class="card"><div class="card-h"><h3>Emotion tags</h3></div><div class="card-b"><label class="f">One per line<textarea id="cfg-emotions" style="min-height:110px">${esc(st.emotions.join("\n"))}</textarea></label></div></div>
     </div>
@@ -1697,6 +1713,8 @@ function pageConfig(c) {
   });
   $("#cfg-rt", c).onchange = e => { saveSettingsPatch({ defaultRT: +e.target.value || 0 }); UI.toast("Saved"); };
   $("#cfg-risk", c).onchange = e => { saveSettingsPatch({ defaultRisk: +e.target.value || 0 }); UI.toast("Saved"); };
+  $("#cfg-cur", c).onchange = e => { saveSettingsPatch({ currency: e.target.value }); UI.toast("Saved"); render(); };
+  $("#cfg-cursym", c).onchange = e => { const v = e.target.value.trim(); saveSettingsPatch({ currencySym: v ? (/^[A-Za-z]+$/.test(v) ? v + " " : v) : "" }); UI.toast("Saved"); render(); };
   $("#cfg-mistakes", c).onchange = e => { saveSettingsPatch({ mistakes: e.target.value.split("\n").map(s => s.trim()).filter(Boolean) }); UI.toast("Saved"); };
   $("#cfg-emotions", c).onchange = e => { saveSettingsPatch({ emotions: e.target.value.split("\n").map(s => s.trim()).filter(Boolean) }); UI.toast("Saved"); };
   if ($("#cfg-ac", c)) $("#cfg-ac", c).onchange = e => { saveSettingsPatch({ autocorrect: e.target.checked }); UI.toast(e.target.checked ? "Autocorrect on" : "Autocorrect off"); };
