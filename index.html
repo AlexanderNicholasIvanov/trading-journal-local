@@ -1159,7 +1159,7 @@ function renderInner() {
   if (fold) { pageFolder($("#content"), fold); return; }
   const banner = hasSample() ? `<div class="banner"><span>You're looking at <b>sample data</b>. Import your own trades whenever you're ready.</span><span class="spacer"></span><button class="btn" onclick="removeSample()">Remove sample data</button></div>` : "";
   if (!App.trades.length && ["dashboard", "journal", "trades", "reports", "progress"].includes(r)) {
-    c.innerHTML = banner + `<div class="card empty"><h2>Import your first trades</h2><p>Export your trade history from your trading platform as a CSV — Rithmic, NinjaTrader, Tradovate, TopstepX and most others work — and drop it in. Your dashboard, calendar and reports build themselves from there.</p><div class="row" style="justify-content:center"><button class="btn primary" onclick="openImport()">Import trades</button><button class="btn" onclick="loadSample()">Explore with sample data</button></div><p class="small muted" style="margin-top:14px">Everything you add is stored privately in this browser. Nothing is uploaded.</p></div>`;
+    c.innerHTML = banner + `<div class="card empty"><h2>Import your first trades</h2><p>Export your trade history from your trading platform as a CSV — Rithmic, NinjaTrader, Tradovate, TopstepX, thinkorswim and most others work — and drop it in. Your dashboard, calendar and reports build themselves from there.</p><div class="row" style="justify-content:center"><button class="btn primary" onclick="openImport()">Import trades</button><button class="btn" onclick="loadSample()">Explore with sample data</button></div><p class="small muted" style="margin-top:14px">Everything you add is stored privately in this browser. Nothing is uploaded.</p></div>`;
     return;
   }
   const pages = { reading: pageReading, dashboard: pageDashboard, journal: pageJournal, trades: pageTrades, reports: pageReports, playbook: pagePlaybook, progress: pageProgress, notebook: pageNotebook, config: pageConfig };
@@ -2404,10 +2404,68 @@ const Imp = (() => {
   }
   const sig = h => h.map(norm).filter(Boolean).join("|");
 
+  /* ---------- thinkorswim Account Statement (several sections in one file) ---------- */
+  const isTOS = rows => rows.slice(0, 12).some(r => /^Account Statement for /i.test(String(r[0] || "").trim())) &&
+    rows.some(r => /^(Cash Balance|Account Trade History)$/i.test(String(r[0] || r[1] || "").trim()));
+  const tosSymbol = raw => {
+    let s = String(raw || "").trim().toUpperCase().replace(/:.*$/, "");
+    const f = s.match(/^\/([A-Z0-9]{1,4}?)([FGHJKMNQUVXZ])(\d{1,2})$/);
+    if (f) return f[1] + f[2] + f[3].slice(-1);           // /ESH27 -> ESH7
+    return s.replace(/^\//, "");
+  };
+  function analyzeTOS(rows, opts) {
+    const out = { fills: [], skipped: 0, warnings: [], needsMap: false, needsDate: false, headers: [], headerRow: -1, mode: "fills", map: {}, source: "thinkorswim", samples: [] };
+    const head = rows.slice(0, 12).map(r => String(r[0] || "")).find(x => /^Account Statement for /i.test(x)) || "";
+    const acctNo = (head.match(/for\s+(\S+)/i) || [])[1] || "";
+    const account = (opts.accountOverride || ("thinkorswim" + (acctNo ? " …" + acctNo.replace(/\D/g, "").slice(-4) : ""))).trim();
+    const sectionAt = name => rows.findIndex(r => String(r[0] || r[1] || "").trim().toLowerCase() === name);
+    let options = 0;
+    const push = (side, qty, sym, price, time, o, c) => {
+      const s = cleanSymbol(tosSymbol(sym));
+      if (!s || !(qty > 0) || !(price > 0) || !time) { out.skipped++; return; }
+      out.fills.push({ k: hash([account, s, side, qty, price, time, o].join("|")), a: account, s, side, q: qty, p: price, t: time, o, c });
+    };
+    // 1) Cash Balance: every fill with its own fees
+    const cb = sectionAt("cash balance");
+    if (cb >= 0) {
+      const h = rows[cb + 1].map(norm), ix = n => h.indexOf(n);
+      const iD = ix("date"), iT = ix("time"), iTy = ix("type"), iRef = ix("ref"), iDesc = ix("description"), iMisc = ix("miscfees"), iComm = ix("commissionsfees");
+      for (let i = cb + 2; i < rows.length; i++) {
+        const r = rows[i]; if (!r.some(c => String(c).trim())) break;
+        if (String(r[iTy] || "").trim().toUpperCase() !== "TRD") continue;
+        const m = String(r[iDesc] || "").trim().match(/^(BOT|SOLD)\s+([+-]?[\d,]+)\s+(\S+)\s+@\s*([\d,.]+)\s*$/i);
+        if (!m) { options++; continue; }
+        const fee = Math.abs(num(r[iMisc]) || 0) + Math.abs(num(r[iComm]) || 0);
+        push(/^BOT/i.test(m[1]) ? "B" : "S", Math.abs(num(m[2])), m[3], num(m[4]), parseTime(`${r[iD]} ${r[iT]}`, opts.fallbackDate),
+             String(r[iRef] || "").replace(/[="]/g, ""), fee);
+      }
+    }
+    // 2) No cash rows (or no trades there): use Account Trade History instead (no fees in that section)
+    if (!out.fills.length) {
+      const th = sectionAt("account trade history");
+      if (th >= 0) {
+        const h = rows[th + 1].map(norm), ix = n => h.indexOf(n);
+        const iT = ix("exectime"), iSide = ix("side"), iQ = ix("qty"), iSym = ix("symbol"), iType = ix("type"), iP = ix("price");
+        for (let i = th + 2; i < rows.length; i++) {
+          const r = rows[i]; if (!r.some(c => String(c).trim())) break;
+          const type = String(r[iType] || "").trim().toUpperCase();
+          if (type && type !== "STOCK" && type !== "FUTURE" && type !== "ETF") { options++; continue; }
+          const side = sideOf(r[iSide]); if (!side) { out.skipped++; continue; }
+          push(side, Math.abs(num(r[iQ])), r[iSym], num(r[iP]), parseTime(String(r[iT] || ""), opts.fallbackDate), "TH" + i, null);
+        }
+        if (out.fills.length) out.warnings.push("This statement has no fees for these trades, so commissions use your Settings.");
+      }
+    }
+    if (options) out.warnings.push(`Skipped ${options} option or other non-stock/futures fill${options === 1 ? "" : "s"}; options aren't supported yet.`);
+    if (!out.fills.length) out.warnings.push("Read the thinkorswim statement but found no stock or futures fills in it. Check the date range you exported.");
+    return out;
+  }
+
   /* ---------- main ---------- */
   // opts: { fallbackDate, accountOverride, saved: {sig: {mode,map}}, manual: {headerRow, mode, map} }
   function analyze(text, opts = {}) {
     const rows = parseCSV(text);
+    if (!opts.manual && isTOS(rows)) return analyzeTOS(rows, opts);
     const out = { fills: [], skipped: 0, warnings: [], needsMap: false, needsDate: false, headers: [], headerRow: 0, mode: "fills", map: {}, source: "auto", samples: [] };
     // header row
     let hr = -1;
@@ -2512,6 +2570,10 @@ const PLATFORM_GUIDES = {
     "Open your <b>Trades</b> (trade history) view.",
     "Set the date range.",
     "Use the <b>Export</b> / download CSV button."]],
+  tos: ["thinkorswim (Schwab)", [
+    "Open the <b>desktop app</b> (the phone app can't export) and go to <b>Monitor → Account Statement</b>.",
+    "Set the <b>From</b> and <b>To</b> dates and click <b>Apply</b>.",
+    "Click the small <b>menu icon</b> at the top-right of the statement → <b>Export to File</b>, and drop that CSV here as-is. Stocks and futures import with their fees; options are skipped for now."]],
   other: ["Any other platform", [
     "Look for a report called <b>trade history</b>, <b>fills</b>, <b>executions</b>, <b>orders</b> or <b>performance</b>, and export or download it as <b>CSV</b>.",
     "Got an Excel file instead? Open it in Excel → <b>File → Save As → CSV</b>.",
