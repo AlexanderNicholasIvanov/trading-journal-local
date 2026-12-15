@@ -478,7 +478,7 @@ const Core = (() => {
   }
 
   /* ---------- Column mapping ---------- */
-  const norm = h => String(h || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
+  const norm = h => String(h || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
   const ALIASES = {
     side: ["buysell", "bs", "side", "action", "buysellind"],
     qtyFilled: ["qtyfilled", "filledqty", "quantityfilled", "fillqty", "filledquantity", "filled", "fillquantity"],
@@ -517,7 +517,9 @@ const Core = (() => {
     let y, mo, d, h = 0, mi = 0, se = 0, ms = 0;
     let m;
     s = s.replace("T", " ").replace(/\s+[A-Z]{2,4}$/, ""); // strip trailing tz abbrev
-    if ((m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(.*))?$/))) { y = +m[1]; mo = +m[2]; d = +m[3]; s = m[4] || ""; }
+    s = s.replace(/^(\d{1,2}\.\d{1,2}\.\d{2,4}),\s*/, "$1 ");
+    if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:\s+(.*))?$/))) { y = +m[1]; mo = +m[2]; d = +m[3]; s = m[4] || ""; }
+    else if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})(?:\s+(.*))?$/))) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; s = m[4] || ""; }
     else if ((m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?:\s+(.*))?$/))) { mo = +m[1]; d = +m[2]; y = +m[3]; if (y < 100) y += 2000; s = m[4] || ""; }
     else if ((m = s.match(/^(\d{4})(\d{2})(\d{2})(?:\s+(.*))?$/))) { y = +m[1]; mo = +m[2]; d = +m[3]; s = m[4] || ""; }
     else if (fallbackDate) { const fd = fallbackDate.split("-"); y = +fd[0]; mo = +fd[1]; d = +fd[2]; }
@@ -534,8 +536,13 @@ const Core = (() => {
   }
   const num = v => {
     if (v === undefined || v === null) return NaN;
-    let s = String(v).replace(/[$,\s]/g, "");
+    let s = String(v).replace(/[$€£¥\s\u00a0']/g, "").replace(/^(USD|EUR|GBP|CHF)|(USD|EUR|GBP|CHF)$/gi, "");
     if (/^\(.*\)$/.test(s)) s = "-" + s.slice(1, -1);
+    if (/^[\d.,]+-$/.test(s)) s = "-" + s.slice(0, -1);
+    const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
+    // European style (1.234,56 or 12,5): comma is the decimal mark. A lone "1,234" stays US thousands.
+    if (lc > -1 && ld < lc && !(ld === -1 && /^-?\d{1,3}(,\d{3})+$/.test(s))) s = s.replace(/\./g, "").replace(",", ".");
+    else s = s.replace(/,/g, "");
     return s === "" ? NaN : +s;
   };
 
@@ -562,7 +569,7 @@ const Core = (() => {
     const take = (r) => {
       const g = k => (map[k] === undefined ? "" : (r[map[k]] ?? ""));
       const sideRaw = g("side").trim();
-      const side = /^b/i.test(sideRaw) ? "B" : /^s/i.test(sideRaw) ? "S" : null;
+      const side = /^(b|kauf)/i.test(sideRaw) ? "B" : /^(s|verkauf)/i.test(sideRaw) ? "S" : null;
       const status = g("status");
       let qty = num(g("qtyFilled"));
       if (!(qty > 0) && map.qtyFilled === undefined) {
@@ -2281,7 +2288,7 @@ function removeSample() {
 */
 const Imp = (() => {
   const { parseCSV, num, hash } = Core;
-  const norm = h => String(h || "").replace(/ /g, " ").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
+  const norm = h => String(h || "").replace(/ /g, " ").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
 
   /* ---------- decoding ---------- */
   function decodeBytes(buf) {
@@ -2298,7 +2305,7 @@ const Imp = (() => {
   /* ---------- values ---------- */
   const pad = n => String(n).padStart(2, "0");
   const DATE_RE = /\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|^\d{8}\b/;
-  const SIDE_RE = /^(b|s|l|buy|sell|bot|sld|bought|sold|long|short|buy to open|sell to open|buy to cover|sell short|sell to close|buy to close)$/i;
+  const SIDE_RE = /^(b|s|l|k|v|kauf|verkauf|buy|sell|bot|sld|bought|sold|long|short|buy to open|sell to open|buy to cover|sell short|sell to close|buy to close)$/i;
   const FUT_RE = /^\/?\d?[A-Z]{1,4}\s?([FGHJKMNQUVXZ]\d{1,4}|(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s?\d{2,4}|\d{1,2}-\d{2,4})([.:@][A-Z]+)?$/;
   const SYM_RE = /^\/?[A-Z0-9]{1,6}([FGHJKMNQUVXZ]\d{1,4}|\s?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s?\d{2,4}|\s\d{1,2}-\d{2,4})?([.:@][A-Z]+)?$/;
   function parseTime(raw, fallbackDate) {
@@ -2327,7 +2334,7 @@ const Imp = (() => {
     if (m && +m[2] >= 1 && +m[2] <= 12) return m[1] + MCODE[+m[2] - 1] + m[3].slice(-1);
     return s.replace(/\s+/g, "");
   }
-  const sideOf = v => { v = String(v || "").trim(); return /^(b|long|l$)/i.test(v) ? "B" : /^(s|short)/i.test(v) ? "S" : null; };
+  const sideOf = v => { v = String(v || "").trim(); return /^(b|long|l$|kauf|k$)/i.test(v) ? "B" : /^(s|short|verkauf|v$)/i.test(v) ? "S" : null; };
 
   /* ---------- field definitions ---------- */
   const has = (n, ...xs) => xs.some(x => n.includes(x));
@@ -2350,18 +2357,18 @@ const Imp = (() => {
     sellPrice: n => /^(sellprice|soldprice|avgsellprice|averagesellprice|sellfillprice)$/.test(n),
     buyTime: n => /^(boughttimestamp|buytime|boughttime|buydate|boughtat|buytimestamp|timebought)$/.test(n),
     sellTime: n => /^(soldtimestamp|selltime|soldtime|selldate|soldat|selltimestamp|timesold)$/.test(n),
-    pnl: n => /pnl|profitloss|profitandloss/.test(n) || /^(net|gross|realized|trade)?(pl|profit)$/.test(n),
-    side: n => /^(buysell|bs|side|action|buyorsell|direction|bsind|buysellind|buysellindicator|tradeside|orderside|marketpos|marketposition|position|longshort|type|tradetype|positiontype|postype|dir)$/.test(n) || n.includes("buysell"),
+    pnl: n => /pnl|profitloss|profitandloss|gewinnverlust|^ergebnis$|^gewinn$/.test(n) || /^(net|gross|realized|trade)?(pl|profit)$/.test(n),
+    side: n => /^(buysell|bs|side|action|buyorsell|direction|bsind|buysellind|buysellindicator|tradeside|orderside|marketpos|marketposition|position|longshort|type|tradetype|positiontype|postype|dir|richtung|kaufverkauf|transaktion|transaktionsart|orderart|geschaeftsart|art)$/.test(n) || n.includes("buysell"),
     qtyFilled: n => /(filled|fillqty|fillquantity|qtyfill|execqty|executedqty|cumqty|totalfill|fillsize)/.test(n) && !has(n, "tofill", "price", "time"),
-    qty: n => /^(qty|quantity|size|contracts|shares|lots|volume|orderqty|qtytofill|position size|positionsize|amount|units|tradesize|maxqty)$/.test(n) || has(n, "qty", "quantity", "contracts"),
-    price: n => /(avgfillprice|averagefillprice|fillprice|avgprice|averageprice|execprice|executionprice|fillpx|avgpx|avgfill|tradeprice|fillavg)/.test(n) || /^(price|px|lastfillprice|lastprice|tradeprice)$/.test(n),
-    symbol: n => /(symbol|contract|instrument|ticker|product|^sym$|security|^market$|^asset$)/.test(n),
-    time: n => /(updatetime|filltime|exectime|executiontime|lastupdate|lastfilltime|transacttime|timestamp|datetime|tradetime)/.test(n) || (n.includes("time") && !/(create|submit|sent|placed|expire|duration|force|zone)/.test(n)) || n === "time",
-    date: n => (n.includes("date") && !n.includes("time") && !n.includes("expir")) || n === "tradedate",
-    account: n => /(account|acct)/.test(n),
+    qty: n => /^(qty|quantity|size|contracts|shares|lots|volume|orderqty|qtytofill|position size|positionsize|amount|units|tradesize|maxqty|stueck|stueckzahl|anzahl|menge|stk|nominal|kontrakte)$/.test(n) || has(n, "qty", "quantity", "contracts"),
+    price: n => /(avgfillprice|averagefillprice|fillprice|avgprice|averageprice|execprice|executionprice|fillpx|avgpx|avgfill|tradeprice|fillavg)/.test(n) || /^(price|px|lastfillprice|lastprice|tradeprice|kurs|preis|ausfuehrungskurs|ausfuehrungspreis|durchschnittskurs)$/.test(n),
+    symbol: n => /(symbol|contract|instrument|ticker|product|^sym$|security|^market$|^asset$|wertpapier|basiswert|^wkn$|^isin$|^bezeichnung$|^titel$|^produkt$)/.test(n),
+    time: n => /(updatetime|filltime|exectime|executiontime|lastupdate|lastfilltime|transacttime|timestamp|datetime|tradetime)/.test(n) || (n.includes("time") && !/(create|submit|sent|placed|expire|duration|force|zone)/.test(n)) || n === "time" || /^(zeit|uhrzeit|ausfuehrungszeit|zeitpunkt|ausfuehrungszeitpunkt|handelszeit|orderzeit|datumzeit|datumuhrzeit)$/.test(n),
+    date: n => (n.includes("date") && !n.includes("time") && !n.includes("expir")) || n === "tradedate" || (n.includes("datum") && !n.includes("valuta") && !n.includes("zeit")) || n === "handelstag" || n === "schlusstag",
+    account: n => /(account|acct|konto|depot)/.test(n),
     status: n => /(status|state)$/.test(n),
     orderNo: n => /^(ordernumber|orderid|ordernum|orderno|order|exchangeorderid|fillid|execid|executionid|tradeid|id)$/.test(n),
-    commission: n => /(commission|fee)/.test(n)
+    commission: n => /(commission|fee|gebuehr|provision|entgelt|spesen)/.test(n)
   };
   // value checks so a column is only used if its data fits
   const colVals = (rows, i) => rows.map(r => String(r[i] ?? "").trim()).filter(Boolean).slice(0, 40);
