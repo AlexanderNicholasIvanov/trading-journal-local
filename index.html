@@ -2358,7 +2358,7 @@ const Imp = (() => {
     buyTime: n => /^(boughttimestamp|buytime|boughttime|buydate|boughtat|buytimestamp|timebought)$/.test(n),
     sellTime: n => /^(soldtimestamp|selltime|soldtime|selldate|soldat|selltimestamp|timesold)$/.test(n),
     pnl: n => /pnl|profitloss|profitandloss|gewinnverlust|^ergebnis$|^gewinn$/.test(n) || /^(net|gross|realized|trade)?(pl|profit)$/.test(n),
-    side: n => /^(buysell|bs|side|action|buyorsell|direction|bsind|buysellind|buysellindicator|tradeside|orderside|marketpos|marketposition|position|longshort|type|tradetype|positiontype|postype|dir|richtung|kaufverkauf|transaktion|transaktionsart|orderart|geschaeftsart|art)$/.test(n) || n.includes("buysell"),
+    side: n => /^(buysell|bs|side|action|buyorsell|direction|bsind|buysellind|buysellindicator|tradeside|orderside|marketpos|marketposition|position|longshort|type|tradetype|positiontype|postype|dir|richtung|kaufverkauf|transaktion|transaktionsart|transaktionstyp|orderart|ordertyp|geschaeftsart|geschaeftstyp|art|typ)$/.test(n) || n.includes("buysell"),
     qtyFilled: n => /(filled|fillqty|fillquantity|qtyfill|execqty|executedqty|cumqty|totalfill|fillsize)/.test(n) && !has(n, "tofill", "price", "time"),
     qty: n => /^(qty|quantity|size|contracts|shares|lots|volume|orderqty|qtytofill|position size|positionsize|amount|units|tradesize|maxqty|stueck|stueckzahl|anzahl|menge|stk|nominal|kontrakte)$/.test(n) || has(n, "qty", "quantity", "contracts"),
     price: n => /(avgfillprice|averagefillprice|fillprice|avgprice|averageprice|execprice|executionprice|fillpx|avgpx|avgfill|tradeprice|fillavg)/.test(n) || /^(price|px|lastfillprice|lastprice|tradeprice|kurs|preis|ausfuehrungskurs|ausfuehrungspreis|durchschnittskurs)$/.test(n),
