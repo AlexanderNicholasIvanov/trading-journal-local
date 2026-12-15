@@ -329,6 +329,7 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:60
 .bk-blurb{margin:8px 0 10px;color:var(--text-2);font-size:13.5px;line-height:1.5}
 .bk-link{margin-top:auto;font-weight:600;font-size:13px;text-decoration:none}
 .bk-link:hover{text-decoration:underline}
+.bk-review{margin-top:8px;font-size:12.5px;color:var(--muted)}.bk-review a{color:var(--accent);font-weight:600;text-decoration:none}.bk-review a:hover{text-decoration:underline}
 .bk-disc{display:inline-block;align-self:flex-start;margin-top:6px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 @media (max-width:860px){.bk-grid{grid-template-columns:1fr}.bk-cover{width:74px;height:110px}.bk-ct{font-size:calc(var(--fs,12px) * .76)}.bk-ca{font-size:8.5px}}
 .mnav-btn,.mnav-fab,.mnav-bd{display:none}
@@ -2740,7 +2741,7 @@ const READING = [
       blurb: "A lightly fictionalized story of legendary speculator Jesse Livermore, first published in 1923. A hundred years later, the mistakes in it are still the ones traders make." }
   ]}
 ];
-const MY_BOOK = { title: "How Not To Lose", url: "https://mybook.to/HowNotToLose", author: "D. Rozier", c: ["#0e1030", "#e0533f"],
+const MY_BOOK = { title: "How Not To Lose", url: "https://mybook.to/HowNotToLose", review: "B0HRC74PVG", author: "D. Rozier", c: ["#0e1030", "#e0533f"],
   sub: "A Day Trading Guide to Breaking the Break-Even Plateau",
   blurb: "Written for traders stuck at break-even. It covers the psychology and discipline side of day trading, and lays out the mechanical E-mini futures system I trade — the same one this journal was built to track." };
 
@@ -2754,7 +2755,14 @@ function bookCard(b, extra = "") {
   return `<div class="card bk-card">${bookCover(b)}<div class="bk-body">
     <div class="bk-title">${esc(b.title)}</div><div class="small t2">${esc(b.author)}</div>${extra}
     <p class="bk-blurb">${esc(b.blurb)}</p>
-    <a class="bk-link" href="${esc(b.url || amazonSearch(b))}" target="_blank" rel="noopener">Find it on Amazon →</a></div></div>`;
+    <a class="bk-link" href="${esc(b.url || amazonSearch(b))}" target="_blank" rel="noopener">Find it on Amazon →</a>${b.review ? `<div class="bk-review">Already read it? <a href="${esc(reviewURL(b.review))}" target="_blank" rel="noopener">Leave an honest review</a>. It really helps an independent author.</div>` : ""}</div></div>`;
+}
+// review form on the reader's own Amazon store (falls back to amazon.com)
+function reviewURL(asin) {
+  const STORES = { GB: "co.uk", CA: "ca", AU: "com.au", DE: "de", FR: "fr", ES: "es", IT: "it", NL: "nl", IN: "in", JP: "co.jp", MX: "com.mx", BR: "com.br" };
+  let region = "";
+  try { region = (new Intl.Locale(navigator.language || "en-US").maximize().region) || ""; } catch {}
+  return `https://www.amazon.${STORES[region] || "com"}/review/create-review?asin=${encodeURIComponent(asin)}`;
 }
 function pageReading(c) {
   c.innerHTML = `<div class="t2" style="max-width:760px">Books that genuinely helped me as a trader, grouped by what they help with. If you're new, start with the mindset section — that's where most of us actually lose money.</div>
