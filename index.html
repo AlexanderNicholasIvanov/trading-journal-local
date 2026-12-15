@@ -2757,6 +2757,16 @@ function bookCard(b, extra = "") {
     <p class="bk-blurb">${esc(b.blurb)}</p>
     <a class="bk-link" href="${esc(b.url || amazonSearch(b))}" target="_blank" rel="noopener">Find it on Amazon →</a>${b.review ? `<div class="bk-review">Already read it? <a href="${esc(reviewURL(b.review))}" target="_blank" rel="noopener">Leave an honest review</a>. It helps the next break-even trader find it.</div>` : ""}</div></div>`;
 }
+// count Reading List link clicks in GoatCounter (events only, no personal data)
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest(".bk-card a");
+  if (!a) return;
+  const card = a.closest(".bk-card"), title = (card.querySelector(".bk-title") || {}).textContent || "Book";
+  const mine = title.trim() === MY_BOOK.title, review = a.closest(".bk-review");
+  const path = review ? "book-review-click" : mine ? "book-amazon-click" : "reading-list-" + title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const label = review ? "How Not To Lose: review link" : mine ? "How Not To Lose: Amazon link" : "Reading List: " + title.trim();
+  try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path, title: label, event: true }); } catch (err) {}
+}, true);
 // review form on the reader's own Amazon store (falls back to amazon.com)
 function reviewURL(asin) {
   const STORES = { GB: "co.uk", CA: "ca", AU: "com.au", DE: "de", FR: "fr", ES: "es", IT: "it", NL: "nl", IN: "in", JP: "co.jp", MX: "com.mx", BR: "com.br" };
