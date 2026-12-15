@@ -1016,6 +1016,7 @@ function dateRange() {
   if (f.range === "today") return [t, t];
   if (f.range === "week") { const d = new Date(today); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [isoD(d), t]; }
   if (f.range === "month") return [t.slice(0, 8) + "01", t];
+  if (f.range === "lastmonth") { const a = new Date(today.getFullYear(), today.getMonth() - 1, 1), b = new Date(today.getFullYear(), today.getMonth(), 0); return [isoD(a), isoD(b)]; }
   if (f.range === "30") { const d = new Date(today); d.setDate(d.getDate() - 29); return [isoD(d), t]; }
   if (f.range === "90") { const d = new Date(today); d.setDate(d.getDate() - 89); return [isoD(d), t]; }
   if (f.range === "ytd") return [t.slice(0, 4) + "-01-01", t];
@@ -1147,7 +1148,7 @@ function renderTopbar(title, showFilters = true) {
   $("#topbar").innerHTML = `<button class="mnav-btn" aria-label="Open menu" onclick="mnavOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>${title}</h1>
     ${showFilters ? `<div class="filters">
       <select class="sel" id="f-range" aria-label="Date range">
-        ${[["all", "All time"], ["today", "Today"], ["week", "This week"], ["month", "This month"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["ytd", "Year to date"], ["custom", "Custom range"]].map(([v, l]) => opt(v, l, f.range)).join("")}
+        ${[["all", "All time"], ["today", "Today"], ["week", "This week"], ["month", "This month"], ["lastmonth", "Last month"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["ytd", "Year to date"], ["custom", "Custom range"]].map(([v, l]) => opt(v, l, f.range)).join("")}
       </select>
       ${f.range === "custom" ? `<input type="date" class="inp" id="f-from" value="${f.from}" aria-label="From"><input type="date" class="inp" id="f-to" value="${f.to}" aria-label="To">` : ""}
       <select class="sel" id="f-account" aria-label="Account">${opt("all", "All accounts", f.account)}${accounts.map(a => opt(a, a, f.account)).join("")}</select>
@@ -1157,7 +1158,8 @@ function renderTopbar(title, showFilters = true) {
     <button class="icon-btn" id="snap-btn" title="Screenshot this page (without the side menu)" aria-label="Screenshot this page"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
     <button class="icon-btn" id="theme-btn" title="Toggle dark mode" aria-label="Toggle dark mode">${s.theme === "dark" ? "☀" : "☾"}</button>`;
   const bind = (id, key) => { const el = $("#" + id); if (el) el.onchange = () => { App.filters[key] = el.value; persistFilters(); render(); }; };
-  bind("f-range", "range"); bind("f-from", "from"); bind("f-to", "to"); bind("f-account", "account"); bind("f-symbol", "symbol"); bind("f-setup", "setup");
+  bind("f-range", "range"); bind("f-from", "from");
+  { const r = $("#f-range"); if (r) { const ob = r.onchange; r.onchange = () => { if (r.value === "month" || r.value === "lastmonth") { const d = new Date(); if (r.value === "lastmonth") d.setDate(0); App.calMonth = isoD(d).slice(0, 7); } ob(); }; } } bind("f-to", "to"); bind("f-account", "account"); bind("f-symbol", "symbol"); bind("f-setup", "setup");
   $("#snap-btn").onclick = snapPage;
   $("#theme-btn").onclick = () => saveSettingsPatch({ theme: settings().theme === "dark" ? "light" : "dark" });
 }
