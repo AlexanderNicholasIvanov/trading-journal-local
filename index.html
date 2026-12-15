@@ -2755,7 +2755,7 @@ function bookCard(b, extra = "") {
   return `<div class="card bk-card">${bookCover(b)}<div class="bk-body">
     <div class="bk-title">${esc(b.title)}</div><div class="small t2">${esc(b.author)}</div>${extra}
     <p class="bk-blurb">${esc(b.blurb)}</p>
-    <a class="bk-link" href="${esc(b.url || amazonSearch(b))}" target="_blank" rel="noopener">Find it on Amazon →</a>${b.review ? `<div class="bk-review">Already read it? <a href="${esc(reviewURL(b.review))}" target="_blank" rel="noopener">Leave an honest review</a>. It really helps an independent author.</div>` : ""}</div></div>`;
+    <a class="bk-link" href="${esc(b.url || amazonSearch(b))}" target="_blank" rel="noopener">Find it on Amazon →</a>${b.review ? `<div class="bk-review">Already read it? <a href="${esc(reviewURL(b.review))}" target="_blank" rel="noopener">Leave an honest review</a>. It helps the next break-even trader find it.</div>` : ""}</div></div>`;
 }
 // review form on the reader's own Amazon store (falls back to amazon.com)
 function reviewURL(asin) {
