@@ -2368,11 +2368,11 @@ const Imp = (() => {
     sellTime: n => /^(soldtimestamp|selltime|soldtime|selldate|soldat|selltimestamp|timesold)$/.test(n),
     pnl: n => /pnl|profitloss|profitandloss|gewinnverlust|^ergebnis$|^gewinn$/.test(n) || /^(net|gross|realized|trade)?(pl|profit)$/.test(n),
     side: n => /^(buysell|bs|side|action|buyorsell|direction|bsind|buysellind|buysellindicator|tradeside|orderside|marketpos|marketposition|position|longshort|type|tradetype|positiontype|postype|dir|richtung|kaufverkauf|transaktion|transaktionsart|transaktionstyp|orderart|ordertyp|geschaeftsart|geschaeftstyp|art|typ)$/.test(n) || n.includes("buysell"),
-    qtyFilled: n => /(filled|fillqty|fillquantity|qtyfill|execqty|executedqty|cumqty|totalfill|fillsize)/.test(n) && !has(n, "tofill", "price", "time"),
+    qtyFilled: n => /(filled|fillqty|fillquantity|qtyfill|execqty|executedqty|executedquantity|executedsize|cumqty|totalfill|fillsize)/.test(n) && !has(n, "tofill", "price", "time"),
     qty: n => /^(qty|quantity|size|contracts|shares|lots|volume|orderqty|qtytofill|position size|positionsize|amount|units|tradesize|maxqty|stueck|stueckzahl|anzahl|menge|stk|nominal|kontrakte)$/.test(n) || has(n, "qty", "quantity", "contracts"),
     price: n => /(avgfillprice|averagefillprice|fillprice|avgprice|averageprice|execprice|executionprice|fillpx|avgpx|avgfill|tradeprice|fillavg)/.test(n) || /^(price|px|lastfillprice|lastprice|tradeprice|kurs|preis|ausfuehrungskurs|ausfuehrungspreis|durchschnittskurs)$/.test(n),
     symbol: n => /(symbol|contract|instrument|ticker|product|^sym$|security|^market$|^asset$|wertpapier|basiswert|^wkn$|^isin$|^bezeichnung$|^titel$|^produkt$)/.test(n),
-    time: n => /(updatetime|filltime|exectime|executiontime|lastupdate|lastfilltime|transacttime|timestamp|datetime|tradetime)/.test(n) || (n.includes("time") && !/(create|submit|sent|placed|expire|duration|force|zone)/.test(n)) || n === "time" || /^(zeit|uhrzeit|ausfuehrungszeit|zeitpunkt|ausfuehrungszeitpunkt|handelszeit|orderzeit|datumzeit|datumuhrzeit)$/.test(n),
+    time: n => /(updatetime|filltime|exectime|executiontime|lastupdate|lastfilltime|transacttime|timestamp|datetime|tradetime|executedat|filledat)/.test(n) || (n.includes("time") && !/(create|submit|sent|placed|expire|duration|force|zone)/.test(n)) || n === "time" || /^(zeit|uhrzeit|ausfuehrungszeit|zeitpunkt|ausfuehrungszeitpunkt|handelszeit|orderzeit|datumzeit|datumuhrzeit)$/.test(n),
     date: n => (n.includes("date") && !n.includes("time") && !n.includes("expir")) || n === "tradedate" || (n.includes("datum") && !n.includes("valuta") && !n.includes("zeit")) || n === "handelstag" || n === "schlusstag",
     account: n => /(account|acct|konto|depot)/.test(n),
     status: n => /(status|state)$/.test(n),
@@ -2393,11 +2393,18 @@ const Imp = (() => {
     buyTime: v => share(v, x => !!parseTime(x, "2000-01-01")) >= .6, sellTime: v => share(v, x => !!parseTime(x, "2000-01-01")) >= .6,
     date: v => share(v, x => DATE_RE.test(x)) >= .6, pnl: v => share(v, isNum) >= .6, commission: v => share(v, isNum) >= .5
   };
+  // When several columns match, take the one that names the actual fill (e.g. execution_price over a limit "price").
+  const PREFER = {
+    price: n => /(avgfillprice|averagefillprice|fillprice|execprice|executionprice|executedprice|fillpx|avgpx|avgfill|fillavg)/.test(n),
+    time: n => /(filltime|exectime|executiontime|executedat|filledat|lastfilltime|transacttime)/.test(n)
+  };
   function byName(headers, data, keys) {
     const n = headers.map(norm), map = {}, used = new Set();
     for (const k of keys) {
       const rule = RULES[k]; if (!rule) continue;
-      const idx = n.findIndex((x, i) => x && !used.has(i) && rule(x) && (!VALID[k] || !data.length || VALID[k](colVals(data, i))));
+      const ok = (x, i, r) => x && !used.has(i) && r(x) && (!VALID[k] || !data.length || VALID[k](colVals(data, i)));
+      let idx = PREFER[k] ? n.findIndex((x, i) => ok(x, i, PREFER[k])) : -1;
+      if (idx < 0) idx = n.findIndex((x, i) => ok(x, i, rule));
       if (idx >= 0) { map[k] = idx; used.add(idx); }
     }
     return map;
