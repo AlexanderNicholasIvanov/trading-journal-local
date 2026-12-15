@@ -2373,7 +2373,7 @@ const Imp = (() => {
     price: n => /(avgfillprice|averagefillprice|fillprice|avgprice|averageprice|execprice|executionprice|fillpx|avgpx|avgfill|tradeprice|fillavg)/.test(n) || /^(price|px|lastfillprice|lastprice|tradeprice|kurs|preis|ausfuehrungskurs|ausfuehrungspreis|durchschnittskurs)$/.test(n),
     symbol: n => /(symbol|contract|instrument|ticker|product|^sym$|security|^market$|^asset$|wertpapier|basiswert|^wkn$|^isin$|^bezeichnung$|^titel$|^produkt$)/.test(n),
     time: n => /(updatetime|filltime|exectime|executiontime|lastupdate|lastfilltime|transacttime|timestamp|datetime|tradetime|executedat|filledat)/.test(n) || (n.includes("time") && !/(create|submit|sent|placed|expire|duration|force|zone)/.test(n)) || n === "time" || /^(zeit|uhrzeit|ausfuehrungszeit|zeitpunkt|ausfuehrungszeitpunkt|handelszeit|orderzeit|datumzeit|datumuhrzeit)$/.test(n),
-    date: n => (n.includes("date") && !n.includes("time") && !n.includes("expir")) || n === "tradedate" || (n.includes("datum") && !n.includes("valuta") && !n.includes("zeit")) || n === "handelstag" || n === "schlusstag",
+    date: n => (n.includes("date") && !n.includes("time") && !n.includes("expir") && !/(updated|update|created)/.test(n)) || n === "tradedate" || (n.includes("datum") && !n.includes("valuta") && !n.includes("zeit")) || n === "handelstag" || n === "schlusstag",
     account: n => /(account|acct|konto|depot)/.test(n),
     status: n => /(status|state)$/.test(n),
     orderNo: n => /^(ordernumber|orderid|ordernum|orderno|order|exchangeorderid|fillid|execid|executionid|tradeid|id)$/.test(n),
@@ -2503,11 +2503,52 @@ const Imp = (() => {
     return out;
   }
 
+
+  /* ---------- VEST (perps) order export: only executed rows, executed price/qty/time ---------- */
+  const isVEST = rows => { const h = (rows[0] || []).map(norm); return ["executionprice", "executedquantity", "executedat", "positionid"].every(x => h.includes(x)); };
+  function analyzeVEST(rows, opts) {
+    const out = { fills: [], skipped: 0, warnings: [], needsMap: false, needsDate: false, headers: rows[0], headerRow: 0, mode: "fills", map: {}, source: "VEST", samples: rows.slice(1, 4) };
+    const h = rows[0].map(norm), ix = n => h.indexOf(n);
+    const iId = ix("id"), iRT = ix("rowtype"), iAcct = ix("accountid"), iSym = ix("symbol"), iSide = ix("side"), iPOT = ix("positionordertype"),
+      iRO = ix("reduceonly"), iEQ = ix("executedquantity"), iQ = ix("quantity"), iEP = ix("executionprice"), iEV = ix("executedvalue"),
+      iEA = ix("executedat"), iUA = ix("updatedat"), iFee = ix("fee"), iSt = ix("status"), iPos = ix("positionid");
+    const data = rows.slice(1).filter(r => r.some(c => String(c).trim()));
+    // if the file has separate fill/trade rows, use only those so orders aren't counted twice
+    const types = new Set(data.map(r => String(r[iRT] || "").trim().toUpperCase()));
+    const fillType = [...types].find(t => /FILL|TRADE|EXEC/.test(t));
+    const sides = data.map(r => String(r[iSide] || "").trim().toUpperCase());
+    const posSide = sides.some(x => x === "LONG" || x === "SHORT") && !sides.some(x => x === "BUY" || x === "SELL");
+    for (const r of data) {
+      const rt = String(r[iRT] || "").trim().toUpperCase();
+      if (fillType ? rt !== fillType : /POSITION|FUNDING|TRANSFER|DEPOSIT|WITHDRAW/.test(rt)) { out.skipped++; continue; }
+      const st = String(r[iSt] || "").trim().toUpperCase();
+      let q = Math.abs(num(r[iEQ]));
+      if (!(q > 0) && iEQ < 0) q = Math.abs(num(r[iQ]));
+      let p = num(r[iEP]);
+      if (!(p > 0) && q > 0 && iEV >= 0 && num(r[iEV]) > 0) p = Math.abs(num(r[iEV])) / q;
+      if (!(q > 0) || !(p > 0) || /CANCEL|REJECT|EXPIRE|FAIL/.test(st) && !(q > 0)) { out.skipped++; continue; }
+      let side = sideOf(r[iSide]);
+      if (!side) { out.skipped++; continue; }
+      const closing = /^true$/i.test(String(r[iRO] || "").trim()) || /CLOSE|REDUCE|TAKE|STOP|LIQ/i.test(String(r[iPOT] || ""));
+      if (posSide && closing) side = side === "B" ? "S" : "B";   // LONG/SHORT is the position's side; closing it is the opposite trade
+      const time = parseTime(String(r[iEA] || "").trim() || String(r[iUA] || "").trim(), opts.fallbackDate);
+      const sym = cleanSymbol(r[iSym]);
+      if (!time || !sym) { out.skipped++; continue; }
+      const acctRaw = String(r[iAcct] || "").trim();
+      const account = (opts.accountOverride || ("VEST" + (acctRaw ? " …" + acctRaw.slice(-4) : ""))).trim();
+      const o = String(r[iId] || "").trim() || String(r[iPos] || "");
+      out.fills.push({ k: hash([account, sym, side, q, p, time, o].join("|")), a: account, s: sym, side, q, p, t: time, o, c: iFee >= 0 ? Math.abs(num(r[iFee]) || 0) : null });
+    }
+    if (!out.fills.length) out.warnings.push("Read the VEST export but found no executed fills in it. Check the date range you exported.");
+    return out;
+  }
+
   /* ---------- main ---------- */
   // opts: { fallbackDate, accountOverride, saved: {sig: {mode,map}}, manual: {headerRow, mode, map} }
   function analyze(text, opts = {}) {
     const rows = parseCSV(text);
     if (!opts.manual && isTOS(rows)) return analyzeTOS(rows, opts);
+    if (!opts.manual && isVEST(rows)) return analyzeVEST(rows, opts);
     const out = { fills: [], skipped: 0, warnings: [], needsMap: false, needsDate: false, headers: [], headerRow: 0, mode: "fills", map: {}, source: "auto", samples: [] };
     // header row
     let hr = -1;
