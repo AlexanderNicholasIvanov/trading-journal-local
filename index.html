@@ -2345,7 +2345,9 @@ const Imp = (() => {
     if (m && +m[2] >= 1 && +m[2] <= 12) return m[1] + MCODE[+m[2] - 1] + m[3].slice(-1);
     return s.replace(/\s+/g, "");
   }
-  const sideOf = v => { v = String(v || "").trim(); return /^(b|long|l$|kauf|k$)/i.test(v) ? "B" : /^(s|short|verkauf|v$)/i.test(v) ? "S" : null; };
+  const SAVINGS_RE = /^(savings ?plan|sparplan|sparplanausfuehrung|sparplanausführung)/i;
+  const NONTRADE_RE = /^(deposit|withdraw|withdrawal|cash ?transfer|transfer|fee|fees|interest|dividend|tax|taxes|einzahlung|auszahlung|zinsen|dividende|steuer|gebuehr|gebühr|ueberweisung|überweisung|bonus|reward|saveback|round ?up|card)/i;
+  const sideOf = v => { v = String(v || "").trim(); if (SAVINGS_RE.test(v)) return "B"; if (NONTRADE_RE.test(v)) return null; return /^(b|long|l$|kauf|k$)/i.test(v) ? "B" : /^(s|short|verkauf|v$)/i.test(v) ? "S" : null; };
 
   /* ---------- field definitions ---------- */
   const has = (n, ...xs) => xs.some(x => n.includes(x));
@@ -2386,7 +2388,7 @@ const Imp = (() => {
   const share = (v, f) => v.length ? v.filter(f).length / v.length : 0;
   const isNum = x => !isNaN(num(x));
   const VALID = {
-    side: v => share(v, x => SIDE_RE.test(x)) >= .6,
+    side: v => share(v, x => SIDE_RE.test(x)) >= .6 || (v.some(x => SIDE_RE.test(x)) && share(v, x => SIDE_RE.test(x) || SAVINGS_RE.test(x) || NONTRADE_RE.test(x)) >= .8),
     price: v => share(v, x => num(x) > 0) >= .5, entryPrice: v => share(v, x => num(x) > 0) >= .6, exitPrice: v => share(v, x => num(x) > 0) >= .6,
     buyPrice: v => share(v, x => num(x) > 0) >= .6, sellPrice: v => share(v, x => num(x) > 0) >= .6,
     qty: v => share(v, x => isNum(x) && Math.abs(num(x)) < 1e7) >= .6, qtyFilled: v => share(v, x => isNum(x)) >= .6,
