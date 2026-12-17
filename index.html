@@ -1394,7 +1394,7 @@ function premarketBlock(d) {
   return `<div class="pm-wrap"><div class="pm-h"><span class="small" style="font-weight:600;color:var(--text-2)">Pre-market screenshots</span><span class="small muted">${items.length ? items.length + " image" + (items.length === 1 ? "" : "s") : ""}</span></div>
     <div class="pm-strip">${items.map(g => `<button class="pm-thumb" data-pm-open="${d}|${g.id}" title="${esc(g.caption || "Open screenshot")}"><img src="${esc(Store.gallerySrc(g))}" loading="lazy" alt="Pre-market screenshot"></button>`).join("")}
       ${Array.from({ length: up }, () => `<div class="pm-thumb pm-loading"><span class="spin"></span></div>`).join("")}
-      <div class="pm-add" tabindex="0" role="button" data-pm-zone="${d}" aria-label="Add pre-market screenshot for ${d}"><b>+ Add screenshot</b><span class="small muted">Click, drop, or select &amp; paste</span><input type="file" accept="image/*" multiple hidden data-pm-file="${d}"></div></div></div>`;
+      <div class="pm-add" tabindex="0" role="button" data-pm-zone="${d}" aria-label="Add pre-market screenshot for ${d}"><b>+ Add screenshot</b><span class="small muted">Click to browse, drop, or Ctrl/Cmd+V</span>${navigator.clipboard && navigator.clipboard.read ? `<button type="button" class="btn ghost small" data-pm-paste="${d}" style="margin-top:2px">Paste screenshot</button>` : ""}<input type="file" accept="image/*" multiple hidden data-pm-file="${d}"></div></div></div>`;
 }
 async function addPremarket(date, files) {
   files = [...files].filter(f => f && ((f.type || "").startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|heic)$/i.test(f.name || "")));
@@ -1409,12 +1409,23 @@ function bindPremarket(c) {
   $$("[data-pm-zone]", c).forEach(z => {
     const d = z.dataset.pmZone, fi = $(`[data-pm-file="${d}"]`, z);
     const pick = () => pickImages(true, fi, files => addPremarket(d, files));
-    z.onclick = e => { if (e.target !== fi) pick(); };
+    const mark = () => { App._pmTarget = { d, at: Date.now() }; };
+    z.onmouseenter = () => { mark(); App._pmHover = d; }; z.onmouseleave = () => { if (App._pmHover === d) App._pmHover = null; };
+    z.onfocus = mark;
+    z.onclick = e => { mark(); if (e.target.closest("[data-pm-paste]")) return; if (e.target !== fi) pick(); };
     z.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
     fi.onchange = () => { addPremarket(d, fi.files); fi.value = ""; };
     z.ondragover = e => { e.preventDefault(); e.stopPropagation(); z.classList.add("over"); };
     z.ondragleave = () => z.classList.remove("over");
     z.ondrop = e => { e.preventDefault(); e.stopPropagation(); z.classList.remove("over"); addPremarket(d, e.dataTransfer.files); };
+  });
+  $$("[data-pm-paste]", c).forEach(b => b.onclick = async e => {
+    e.stopPropagation(); const d = b.dataset.pmPaste;
+    try {
+      const files = [];
+      for (const item of await navigator.clipboard.read()) { const t = item.types.find(x => x.startsWith("image/")); if (t) { const blob = await item.getType(t); files.push(new File([blob], "screenshot." + (t.split("/")[1] || "png"), { type: t })); } }
+      if (files.length) addPremarket(d, files); else UI.toast("No image on your clipboard. Snip or copy a screenshot first.");
+    } catch (err) { UI.toast("Couldn't read the clipboard. Click the box once, then press Ctrl+V (Cmd+V on Mac)."); }
   });
   $$("[data-pm-open]", c).forEach(b => b.onclick = () => { const [d, id] = b.dataset.pmOpen.split("|"); openLightbox("premarket", id, d); });
 }
@@ -2078,7 +2089,10 @@ function setupFolderDrops() {
     addImages(f[2], e.dataTransfer.files);
   });
   document.addEventListener("paste", e => {
-    const z = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.pmZone;
+    let z = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.pmZone;
+    // pasting while hovering a pre-market box, or right after clicking one (the file picker steals focus), goes to that day
+    if (!z && App._pmHover && document.querySelector(`[data-pm-zone="${App._pmHover}"]`)) z = App._pmHover;
+    if (!z && App._pmTarget && Date.now() - App._pmTarget.at < 120000 && document.querySelector(`[data-pm-zone="${App._pmTarget.d}"]`)) z = App._pmTarget.d;
     if (z) { const files = [...(e.clipboardData || {}).items || []].filter(i => i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean); if (files.length) { e.preventDefault(); addPremarket(z, files); } return; }
     const f = folderOf(App.route); if (!f || App.drawerTrade || $("#modal").classList.contains("on")) return;
     if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
