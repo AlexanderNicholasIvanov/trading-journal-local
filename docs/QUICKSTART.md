@@ -18,7 +18,7 @@ Every platform calls it something different: trade history, fills, executions, o
 
 The import window has step-by-step instructions for Rithmic, NinjaTrader, Tradovate, TopstepX, thinkorswim and "any other platform". For details on each, see the [platform guides](README.md#supported-platforms).
 
-> **NinjaTrader:** export the **Executions** tab, not Trade Performance → Trades. See [NinjaTrader](brokers/NinjaTrader.md).
+> **NinjaTrader:** export **Trade Performance → Executions** (the Trades tab works too, but only to the minute). See [NinjaTrader](brokers/NinjaTrader.md).
 
 ## 3. Import
 
