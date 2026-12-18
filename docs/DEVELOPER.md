@@ -218,7 +218,6 @@ Not done yet. Listed so they're easy to pick up:
 
 - Delete the dead copies in the override table, and `Core.importFills` with its `ALIASES`/`mapHeaders`, then merge the public-edition sections into the main code.
 - Remove the `cloud` and `#cfg-ac` leftovers.
-- Update the NinjaTrader steps in `PLATFORM_GUIDES` to point at the **Executions** export (see [NinjaTrader](brokers/NinjaTrader.md)).
 - Give one-trade-per-row imports a duplicate key that doesn't depend on row position.
 - Multiply commission columns named as a per-contract rate by quantity (the dead Rithmic importer did; `Imp` doesn't).
 - The autocorrect dictionary has a few repeated keys (`taht`, `thier`). Harmless, but untidy.

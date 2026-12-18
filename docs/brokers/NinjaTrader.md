@@ -9,8 +9,6 @@
 3. Right-click the grid → **Export** and save it as CSV. NinjaTrader names the file like `NinjaTrader Grid 2026-12-17 05-20 PM.csv`.
 4. Drop it into **Add trades**.
 
-> The in-app import guide currently says to use **Trade Performance → Trades** instead. That's out of date; follow the steps above.
-
 ## Format
 
 One row per fill, read in **fills** mode by the general importer (there's no NinjaTrader-specific reader). The header looks like:
