@@ -34,7 +34,7 @@ These have been tested or have special handling:
 | Platform | Export | Notes |
 |---|---|---|
 | [Rithmic R Trader Pro](brokers/Rithmic.md) | Orders History, Completed Orders | One row per order |
-| [NinjaTrader 8](brokers/NinjaTrader.md) | Control Center → Executions | One row per fill. Use Executions, not the Trade Performance "Trades" export |
+| [NinjaTrader 8](brokers/NinjaTrader.md) | Trade Performance → Executions | One row per fill. The Trades export also works, with times only to the minute |
 | [Tradovate](brokers/Tradovate.md) | Performance report, or Orders/Fills | Performance report has no commissions |
 | [TopstepX / ProjectX](brokers/TopstepX.md) | Trades export | Timestamps with time zones are converted to your local time |
 | [thinkorswim (Schwab)](brokers/thinkorswim.md) | Monitor → Account Statement | Has its own reader. Stocks and futures only; options are skipped |

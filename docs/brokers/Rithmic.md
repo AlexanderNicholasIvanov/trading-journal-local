@@ -30,5 +30,5 @@ One row per order, read in **fills** mode by the general importer. The file can 
 
 - **Sections.** A row with at most two filled cells, containing "orders", "fills", "trades" or "executions" and no digits, starts a new section. Rows in sections whose title contains *working*, *open*, *pending* or *parked* are ignored, so open orders never become fills.
 - **Times without dates.** Recent Orders can export times only (`09:31:05`). When that happens a **Trade date** box appears in the import window. Pick the date before importing.
-- **Per-contract commission rates aren't multiplied.** A column such as `Commission Fill Rate` is taken as the total commission for the row, not a rate per contract. For multi-contract orders, leave that column out of the export and set a round-turn commission per instrument in **Settings** instead.
+- **Per-contract commission rates.** A commission column whose name contains "rate" (such as `Commission Fill Rate`) is treated as per contract and multiplied by the filled quantity.
 - **Partially filled orders** import with the quantity that filled.

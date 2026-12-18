@@ -116,8 +116,6 @@ Gallery blobs are turned into data URLs. Restoring (the live `restoreBackup`) **
 
 - Delete the dead copies in the override table, and `Core.importFills` with its `ALIASES`/`mapHeaders`, then merge the public-edition sections into the main code.
 - Remove the `cloud` and `#cfg-ac` leftovers.
-- Give one-trade-per-row imports a duplicate key that doesn't depend on row position.
-- Multiply commission columns named as a per-contract rate by quantity (the dead Rithmic importer did; `Imp` doesn't).
 - The autocorrect dictionary has a few repeated keys (`taht`, `thier`). Harmless, but untidy.
 - Add a `.gitattributes` (`* text=auto eol=lf`) so Windows checkouts stop showing every line as changed.
 - Consider moving the CSS, bundled libraries and JavaScript into separate files, and adding Node tests for `Core` and `Imp`.

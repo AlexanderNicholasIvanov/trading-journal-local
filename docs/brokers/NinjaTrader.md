@@ -4,9 +4,9 @@
 
 ## How to export
 
-1. In the Control Center, open the **Executions** tab.
-2. Show the account and days you want.
-3. Right-click the grid → **Export** and save it as CSV. NinjaTrader names the file like `NinjaTrader Grid 2026-12-17 05-20 PM.csv`.
+1. In the Control Center, open **New → Trade Performance**.
+2. Pick your account and date range, then click **Generate**.
+3. Open the **Executions** tab, right-click the grid → **Export** and save it as CSV. NinjaTrader names the file like `NinjaTrader Grid 2026-12-17 05-20 PM.csv`.
 4. Drop it into **Add trades**.
 
 ## Format
@@ -28,7 +28,7 @@ Instrument,Action,Quantity,Price,Time,ID,E/X,Position,Order ID,Name,Commission,R
 | `Time` | Fill time | e.g. `12/17/2026 9:27:37 AM`. Read as month/day/year, in the platform's time |
 | `ID` | Fill ID | Unique per fill, so re-importing the same fills is skipped as a duplicate |
 | `Commission` | Commission for that fill | e.g. `$2.17`. Taken as the total for that row |
-| `Account` | Account | e.g. `66739!AMP!ac66739` |
+| `Account` | Account | e.g. `Sim101` |
 
 Ignored: `E/X`, `Position`, `Order ID`, `Name`, `Rate`, `Connection`. The journal works out entries, exits and position size itself from the order of the fills.
 
@@ -41,10 +41,10 @@ Ignored: `E/X`, `Position`, `Order ID`, `Name`, `Rate`, `Connection`. The journa
 
 ## The Trade Performance "Trades" export
 
-The **Trade Performance → Trades** export (`Trade number, Instrument, Account, Strategy, Market pos., Qty, Entry price, …`) still imports, as one trade per row, but don't use it:
+The **Trade Performance → Trades** export (`Trade number, Instrument, Account, Strategy, Market pos., Qty, Entry price, …`) also imports, as one trade per row. Prefer Executions when you can:
 
 - Its times are only to the minute, so trade durations and time-of-day reports lose precision.
-- Rows have no unique ID, so duplicates are detected by row position. Re-exporting a different date range that overlaps an earlier import can **import the same trades twice**.
-- Importing it and the Executions export for the same days **counts every trade twice**, because the two files don't share any IDs.
+- Rows have no unique ID, so duplicates are matched on the trade itself (account, symbol, side, size, prices and times). Re-importing it, or an overlapping date range, is safe.
+- Importing it and the Executions export for the same days **counts every trade twice**, because the two files don't share any IDs. Pick one per account.
 
 If you have already imported Trades exports, delete those days' trades (or restore from a backup) before importing Executions for the same days.

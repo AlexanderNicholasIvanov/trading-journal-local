@@ -28,7 +28,7 @@ Quirks:
 
 - **No commissions.** The Performance report has no fee column, so commission comes from your round-turn rates in **Settings**.
 - **Account.** If the report has no account column, trades go into an account called `Default`. Type a name in **Account name** in the import window to file them under a real account.
-- **Duplicates are detected by row position.** Re-exporting an overlapping date range can import trades twice. The Orders/Fills export doesn't have this problem.
+- **Duplicates are matched on the trade itself** (account, symbol, side, size, prices and times), so re-exporting an overlapping date range is safe.
 
 ## Orders / Fills report: one fill per row
 

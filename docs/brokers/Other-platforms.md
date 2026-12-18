@@ -58,10 +58,10 @@ The type value has to *start with* a recognised word. Combined values like `BUY 
 
 Every imported fill gets a key built from its account, symbol, side, quantity, price, time and order ID. Fills whose key already exists are skipped, so importing the same day twice is safe.
 
-For **one-trade-per-row** files, the row's position in the file is part of the key instead of an order ID. Re-importing the same file is safe, but a different, overlapping date range can import trades twice. Prefer a fills/executions export when your platform has one.
+For **one-trade-per-row** files there's no order ID, so the key is built from the trade itself (account, symbol, side, quantity, entry and exit prices and times), with a counter for identical rows in the same file. Re-importing the same file or an overlapping date range is safe. Trades imported before this change are matched the same way.
 
 ## After import
 
-- **Commission:** from the file if it has a commission column (for one-trade-per-row files, split half to the entry, half to the exit). Otherwise the round-turn rate per instrument from **Settings** × contracts.
+- **Commission:** from the file if it has a commission column (for one-trade-per-row files, split half to the entry, half to the exit). A column named as a rate (e.g. `Commission Fill Rate`) is per contract and multiplied by quantity. Otherwise the round-turn rate per instrument from **Settings** × contracts.
 - **Point value:** built in for common CME futures. Unknown symbols use 1 (right for stocks), and the preview warns you. Set the real value in **Settings**.
 - **No long/short column** in a one-trade-per-row file: if there's a P&L column, the direction is worked out from it. Otherwise the trade is imported as long, with a warning.

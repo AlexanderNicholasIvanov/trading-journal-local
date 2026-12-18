@@ -28,4 +28,4 @@ Ignored: `Id`, `TradeDay`, `TradeDuration`.
 
 - **Time zones.** Timestamps that carry a zone (`… +00:00`, `…Z`) are converted to **your computer's local time**. Times without a zone are used exactly as written. Time-of-day reports therefore use your local clock for TopstepX imports.
 - **Account.** If the export has no account column, trades go into an account called `Default`. Type a name in **Account name** in the import window to keep evaluation and funded accounts apart.
-- **Duplicates are detected by row position.** Each row becomes an entry fill and an exit fill whose duplicate-check key includes the row's position in the file. Importing the exact same file again is safe. Importing a different date range that overlaps an earlier one can import the overlapping trades twice, so export non-overlapping ranges.
+- **Duplicates are matched on the trade itself.** Each row becomes an entry fill and an exit fill keyed on account, symbol, side, size, prices and times, so re-importing the same file or an overlapping date range is safe.
