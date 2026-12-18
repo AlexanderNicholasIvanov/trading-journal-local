@@ -2597,6 +2597,9 @@ const Imp = (() => {
     };
     const acct = r => (opts.accountOverride || g(r, "account") || "Default").trim();
     let inSection = true, noSide = 0;
+    const occ = {};   // identical trade rows in one file stay separate trades
+    // a commission column named as a rate (e.g. "Commission Fill Rate") is per contract
+    const commIsRate = map.commission !== undefined && /rate/.test(norm(headers[map.commission] || ""));
     for (let i = hr + 1; i < rows.length; i++) {
       const r = rows[i], joined = r.join(" ").trim();
       if (!joined) continue;
@@ -2619,7 +2622,7 @@ const Imp = (() => {
         if (!side || !(qty > 0) || !(price > 0) || !time) { out.skipped++; continue; }
         const o = g(r, "orderNo");
         const k = hash([account, symbol, side, qty, price, time, o].join("|"));
-        out.fills.push({ k, a: account, s: symbol, side, q: qty, p: price, t: time, o, c: commTotal });
+        out.fills.push({ k, a: account, s: symbol, side, q: qty, p: price, t: time, o, c: commTotal !== null && commIsRate ? commTotal * qty : commTotal });
       } else {
         let qty = map.qty !== undefined ? Math.abs(num(g(r, "qty"))) : 1;
         if (!(qty > 0)) qty = 1;
@@ -2640,8 +2643,11 @@ const Imp = (() => {
         if (!et) et = xt; if (!xt) xt = et;
         if (!(ep > 0) || !(xp > 0) || !et) { out.skipped++; continue; }
         if (xt < et) xt = et;
-        const base = [account, symbol, side, qty, ep, xp, et, xt, i].join("|");
-        const c = commTotal === null ? null : commTotal / 2;
+        // duplicate key from the trade itself, not its row number, so overlapping exports don't import twice
+        const ck = [account, symbol, side, qty, ep, xp, et, xt].join("|");
+        occ[ck] = (occ[ck] || 0) + 1;
+        const base = ck + "|#" + occ[ck];
+        const c = commTotal === null ? null : commIsRate ? commTotal * qty : commTotal / 2;
         out.fills.push({ k: hash(base + "|in"), a: account, s: symbol, side, q: qty, p: ep, t: et, o: "T" + i, c });
         out.fills.push({ k: hash(base + "|out"), a: account, s: symbol, side: side === "B" ? "S" : "B", q: qty, p: xp, t: xt, o: "T" + i, c });
       }
@@ -2768,7 +2774,11 @@ function analyze(sources, manualBySource = {}) {
   pending = { sources, fills, needsDate, results, manual };
   if (mapNeeded) { mappingUI(mapNeeded.s, mapNeeded.r, `I couldn't fully recognize the columns in <b>${esc(mapNeeded.s.name)}</b>. I've filled in my best guesses — check them and press “Use these columns”.`); return; }
   const existing = new Set(App.fills.map(f => f.k));
-  const seen = new Set(); const fresh = fills.filter(f => !existing.has(f.k) && !seen.has(f.k) && seen.add(f.k));
+  // trades from one-trade-per-row files imported before Dec 2026 were keyed by row number: match those by content
+  const fsig = f => [f.a, f.s, f.side, f.q, f.p, f.t].join("|"), legacy = {};
+  for (const f of App.fills) if (/^T\d+$/.test(f.o || "")) legacy[fsig(f)] = (legacy[fsig(f)] || 0) + 1;
+  const isLegacyDup = f => { if (!/^T\d+$/.test(f.o || "") || existing.has(f.k)) return false; const g = fsig(f); if (legacy[g] > 0) { legacy[g]--; return true; } return false; };
+  const seen = new Set(); const fresh = fills.filter(f => !existing.has(f.k) && !isLegacyDup(f) && !seen.has(f.k) && seen.add(f.k));
   const st = settings();
   const preview = Core.enrich(Core.buildTrades([...App.fills, ...fresh], st), st, App.annMap);
   const freshKeys = new Set(fresh.map(f => f.k));
