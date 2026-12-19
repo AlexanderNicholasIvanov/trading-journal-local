@@ -41,6 +41,7 @@ These have been tested or have special handling:
 | [Interactive Brokers](brokers/IBKR.md) | Trades / Flex query CSV | IBKR date formats handled |
 | [Webull](brokers/Webull-TradeZero.md) | Order history | Fully Filled ticker-shaped rows treated as stocks; averaged per order, no fees |
 | [TradeZero-style](brokers/Webull-TradeZero.md) | T/D execution CSV | Experimental; synthetic tests only, local timestamps and no fees |
+| [Lightspeed-style](brokers/Lightspeed.md) | Web blotter CSV | Experimental; synthetic tests only, verify time zone, asset type and fees |
 | [Anything else](brokers/Other-platforms.md) | Any trade history, fills or performance CSV | Includes broker statements that mix trades with deposits, fees and dividends |
 
 ## Running it locally

@@ -61,3 +61,32 @@ assert.deepEqual(tz.fills.map(f => f.k), Imp.analyze(tzCsv).fills.map(f => f.k))
 console.log("TradeZero-style tests passed");
 const tzOption = Imp.analyze([tzHeader,tzRows[0].replace(",Stock,",",Option,")].join("\n")); assert.equal(tzOption.fills.length,0); assert.equal(tzOption.skipped,1);
 assert(result.warnings.some(w => w.includes("assumed to be stocks"))); assert(tz.warnings.some(w => w.includes("assumed to be stocks")));
+// Fictional Lightspeed-style rows; this is not a real broker-export fixture.
+const lsHeader = "Symbol,Trade Date,Execution Time,Price,Qty,Side,Commission Amount,Trade Number,Sequence Number,Security Type";
+const lsRows = [
+  "ABC,04/09/2026,09:30:00,10,10,B,0.50,101,1,Stock",
+  "ABC,04/09/2026,09:31:00,11,-10,S,0.75,102,1,Stock",
+  "ABC,01/09/2026,09:30,10,1,BUY,0,103,1,Stock",
+  "ABC,02/30/2026,09:30:00,10,1,B,0,104,1,Stock",
+  "ABC,03/08/2026,02:30:00,10,1,B,0,105,1,Stock",
+  "ABC,11/01/2026,01:30:00,10,1,B,0,106,1,Stock",
+  "ABC,04/09/2026,09:30:00,10,1,?,0,107,1,Stock",
+  "ABC,04/09/2026,09:30:00,10,1,B,nope,108,1,Stock",
+  "ABC,04/09/2026,09:30:00,10,1,B,0,109,1,Option"
+];
+const lsCsv = [lsHeader,...lsRows].join("\n"), ls = Imp.analyze(lsCsv);
+assert.equal(ls.source,"Lightspeed-style");
+assert.equal(ls.fills.length,3); assert.equal(ls.skipped,6);
+assert.equal(ls.fills[0].t,Imp.parseTime("2026-04-09T13:30:00Z"));
+assert.equal(ls.fills[2].t,Imp.parseTime("2026-01-09T14:30:00Z"));
+assert.equal(ls.fills[0].c,0.5); assert.equal(ls.fills[1].c,0.75);
+assert.equal(ls.fills[1].q,10); assert.equal(ls.fills[1].side,"S");
+assert.equal(ls.fills[0].asset,"stock");
+const lsTrade = Core.buildTrades(ls.fills.slice(0,2), {})[0];
+assert.equal(lsTrade.gross,10);
+assert.deepEqual(ls.fills.map(f => f.k),Imp.analyze(lsCsv).fills.map(f => f.k));
+assert.notEqual(Imp.analyze(lsCsv,{accountOverride:"Separate"}).fills[0].k,ls.fills[0].k);
+assert.equal(Imp.analyze(lsCsv.replace("Qty","Quantity")).fills.length,3);
+assert.equal(Imp.analyze(lsCsv.replace("Qty","Qty,Quantity")).fills.length,0);
+assert(ls.warnings.some(w => w.includes("other fees and rebates")));
+console.log("Lightspeed-style synthetic tests passed");
