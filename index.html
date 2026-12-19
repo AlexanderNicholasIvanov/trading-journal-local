@@ -16,8 +16,6 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2">
 <link rel="shortcut icon" href="/favicon.ico?v=2">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>:root{
   --bg:#f4f5fa; --card:#ffffff; --card-2:#f8f9fc; --border:#e4e6ef; --border-2:#eef0f6;
   --text:#14142b; --text-2:#55566b; --muted:#8a8ba0;
@@ -59,6 +57,7 @@ a{color:var(--accent)}
 .nav a.active svg{color:var(--accent-2)}
 .nav svg{width:18px;height:18px;flex:none}
 .side-foot{margin-top:auto;padding:10px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.side .backup-link{color:#c7cce0;text-decoration:underline;text-underline-offset:2px}.side .backup-link:focus-visible{outline:2px solid #c7cce0;outline-offset:3px}
 .store-pill{display:inline-flex;align-items:center;gap:6px}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);display:inline-block}
 .dot.ok{background:var(--win-strong)} .dot.warn{background:#fab219}
@@ -364,7 +363,6 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:60
 .inst-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 .inst-line{margin:10px 0 6px;font-size:13px;padding:9px 11px;border-radius:10px;background:var(--accent-soft);color:var(--text-2)}
 </style>
-<script data-goatcounter="https://drozier.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 <div class="loading" id="loading">Loading your journal…</div>
@@ -1136,7 +1134,7 @@ function renderShell() {
   $("#nav").innerHTML = PAGES.map(([k, l]) => `<a href="#${k}" class="${App.route === k ? "active" : ""}" title="${l}">${icon(k)}<span>${l}</span></a>`).join("") +
     `<div class="nav-sec">Folders</div>` + FOLDERS.map(([k, l, f]) => `<a href="#${k}" data-folder-drop="${f}" class="${App.route === k ? "active" : ""}" title="${l} — drop images here">${icon(FOLDER_ICON[f])}<span>${l}</span><em class="nav-count">${(counts[f] || 0) + (App.uploading[f] || 0)}</em></a>`).join("");
   const m = Store.mode;
-  $("#store-status").innerHTML = (m === "idb" ? '<span class="store-pill" title="Your data never leaves this device. Export a backup from Settings."><i class="dot ok"></i>Saved privately in this browser</span>'
+  $("#store-status").innerHTML = (m === "idb" ? '<a class="store-pill backup-link" href="#config" title="Export a backup from Settings"><i class="dot ok"></i>Saved here - Back up in Settings</a>'
     : '<span class="store-pill"><i class="dot"></i>Not saved (browser storage blocked)</span>');
 }
 
@@ -1974,7 +1972,7 @@ function commitFills(fresh, nTrades) {
   }
   pending = null; closeModal();
   const last = fresh.map(f => f.t).sort().pop(); if (last) App.calMonth = last.slice(0, 7);
-  recompute(); UI.toast(`Imported ${nTrades} trade${nTrades === 1 ? "" : "s"}`); try { if (nTrades > 0 && window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "trades-imported", title: "Trades imported", event: true }); } catch (e) {} if (nTrades > 0 && window.instAfterImport) instAfterImport();
+  recompute(); UI.toast(`Imported ${nTrades} trade${nTrades === 1 ? "" : "s"}`);  if (nTrades > 0 && window.instAfterImport) instAfterImport();
 }
 function manualForm() {
   const now = new Date(); const local = isoD(now) + "T" + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
@@ -2850,16 +2848,6 @@ function bookCard(b, extra = "") {
     <p class="bk-blurb">${esc(b.blurb)}</p>
     <a class="bk-link" href="${esc(b.url || amazonSearch(b))}" target="_blank" rel="noopener">Find it on Amazon →</a>${b.review ? `<div class="bk-review">Already read it? <a href="${esc(reviewURL(b.review))}" target="_blank" rel="noopener">Leave an honest review</a>. It helps the next break-even trader find it.</div>` : ""}</div></div>`;
 }
-// count Reading List link clicks in GoatCounter (events only, no personal data)
-document.addEventListener("click", e => {
-  const a = e.target.closest && e.target.closest(".bk-card a");
-  if (!a) return;
-  const card = a.closest(".bk-card"), title = (card.querySelector(".bk-title") || {}).textContent || "Book";
-  const mine = title.trim() === MY_BOOK.title, review = a.closest(".bk-review");
-  const path = review ? "book-review-click" : mine ? "book-amazon-click" : "reading-list-" + title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const label = review ? "How Not To Lose: review link" : mine ? "How Not To Lose: Amazon link" : "Reading List: " + title.trim();
-  try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path, title: label, event: true }); } catch (err) {}
-}, true);
 // review form on the reader's own Amazon store (falls back to amazon.com)
 function reviewURL(asin) {
   const STORES = { GB: "co.uk", CA: "ca", AU: "com.au", DE: "de", FR: "fr", ES: "es", IT: "it", NL: "nl", IN: "in", JP: "co.jp", MX: "com.mx", BR: "com.br" };

@@ -1,10 +1,14 @@
-# Trading Journal
+# Trading Journal Local
+
+A public fork of [d-rozier's Trading Journal](https://github.com/d-rozier/d-rozier.github.io), retained under its MIT license. This fork removes upstream analytics and remote font loading, and adds a visible backup reminder. See [LICENSE](../LICENSE) for attribution.
+
+Review imported trades and calculated P&L against broker records. This journal is not a substitute for financial advice.
 
 A free, private trading journal that runs entirely in your web browser. You import the trade history your platform exports as a CSV, and the journal builds your dashboard, calendar, reports and daily journal from it. You can tag setups, mistakes and grades, attach chart screenshots, and track whether you followed your plan.
 
 It is built for intraday futures traders (ES, NQ and their micros especially), but stocks and crypto perpetuals import too.
 
-- **Live site:** <https://d-rozier.github.io/>
+- **Upstream site:** <https://d-rozier.github.io/>
 - **New here?** Read the [Quick start](QUICKSTART.md).
 - **Working on the code?** Read the [Developer guide](DEVELOPER.md).
 
@@ -16,12 +20,7 @@ Your journal stays on your device.
 - Because the data lives in one browser on one device, **clearing your browser data deletes your journal**. Use **Settings → Export backup (JSON)** regularly. The backup includes your screenshots, and you can restore it on another computer.
 - On phones, add the journal to your Home Screen. Some in-app browsers (Reddit, Instagram and others) can wipe site data, and the journal warns you about this.
 
-What the page does load from elsewhere:
-
-| What | Why | What it sees |
-|---|---|---|
-| [GoatCounter](https://www.goatcounter.com/) (`drozier.goatcounter.com`) | Privacy-friendly visit counts | Page views, plus three kinds of events with no trade data in them: "trades imported" (that an import happened, not what), Reading List link clicks, and book review link clicks |
-| Google Fonts | The Inter typeface | A normal font request from your browser |
+This fork removes the upstream GoatCounter analytics and Google Fonts requests. Reading-list links open third-party sites when clicked.
 
 Chart.js and html2canvas are bundled inside `index.html`, so they make no network requests.
 
@@ -80,3 +79,7 @@ The site is published with **GitHub Pages** from the root of the `main` branch. 
 ## License
 
 MIT. See [`LICENSE`](../LICENSE).
+
+## Fork checks
+
+Run `python3 -m unittest discover -s tests -v` from the repository root. These static checks cover the fork's analytics/font removal, backup shortcut, and retained license. They do not validate import formats, P&L calculations, or backup restoration; verify those with synthetic data before relying on them.
