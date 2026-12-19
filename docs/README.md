@@ -39,6 +39,8 @@ These have been tested or have special handling:
 | [thinkorswim (Schwab)](brokers/thinkorswim.md) | Monitor → Account Statement | Has its own reader. Stocks and futures only; options are skipped |
 | [VEST](brokers/VEST.md) | Order export | Has its own reader. Only executed rows are used |
 | [Interactive Brokers](brokers/IBKR.md) | Trades / Flex query CSV | IBKR date formats handled |
+| [Webull](brokers/Webull-TradeZero.md) | Order history | Fully Filled ticker-shaped rows treated as stocks; averaged per order, no fees |
+| [TradeZero-style](brokers/Webull-TradeZero.md) | T/D execution CSV | Experimental; synthetic tests only, local timestamps and no fees |
 | [Anything else](brokers/Other-platforms.md) | Any trade history, fills or performance CSV | Includes broker statements that mix trades with deposits, fees and dividends |
 
 ## Running it locally

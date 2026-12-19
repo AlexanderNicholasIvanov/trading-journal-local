@@ -645,14 +645,14 @@ const Core = (() => {
   function buildTrades(fills, settings = {}) {
     const groups = {};
     fills.forEach((f, idx) => {
-      const g = f.a + "|" + f.s;
+      const g = f.a + "|" + f.s + "|" + (f.asset || "");
       (groups[g] = groups[g] || []).push({ ...f, _i: idx });
     });
     const trades = [];
     for (const list of Object.values(groups)) {
       list.sort((x, y) => (x.t < y.t ? -1 : x.t > y.t ? 1 : x._i - y._i));
       let cur = null, pos = 0, lots = [];
-      const pv = pointValue(list[0].s, settings.instruments);
+      const pv = list[0].asset === "stock" ? 1 : pointValue(list[0].s, settings.instruments);
       const start = (f, dir) => {
         cur = {
           account: f.a, symbol: f.s, root: rootOf(f.s), dir, side: dir > 0 ? "Long" : "Short",
@@ -2562,8 +2562,81 @@ const Imp = (() => {
 
   /* ---------- main ---------- */
   // opts: { fallbackDate, accountOverride, saved: {sig: {mode,map}}, manual: {headerRow, mode, map} }
+  // Webull order history: completed stock orders, one averaged fill per order.
+  const isWebull = rows => {
+    const h = (rows[0] || []).map(norm);
+    return ["symbol","side","status","filled","totalqty","avgprice","placedtime","filledtime"].every(x => h.includes(x));
+  };
+  function analyzeWebull(rows, opts) {
+    const h = rows[0].map(norm), ix = n => h.indexOf(n);
+    const out = { fills: [], skipped: 0, warnings: [], needsMap: false, needsDate: false,
+      headers: rows[0], headerRow: 0, mode: "fills", map: {}, source: "Webull", samples: rows.slice(1,4) };
+    const seen = {};
+    let partial = 0;
+    for (const r of rows.slice(1)) {
+      if (!r.some(v => String(v || "").trim())) continue;
+      const status = String(r[ix("status")] || "").trim();
+      const q = num(r[ix("filled")]), p = num(r[ix("avgprice")]);
+      if (!/^filled$/i.test(status)) { if (q > 0) partial++; out.skipped++; continue; }
+      const raw = String(r[ix("symbol")] || "").trim().toUpperCase();
+      const side = sideOf(r[ix("side")]);
+      const m = String(r[ix("filledtime")] || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\s+(EDT|EST)$/i);
+      if (!m || !/^[A-Z][A-Z0-9.-]{0,9}$/.test(raw) || !side || !(q > 0) || !(p > 0)) { out.skipped++; continue; }
+      const mo = +m[1], day = +m[2], y = +m[3], hh = +m[4], mm = +m[5], ss = +m[6];
+      if (mo < 1 || mo > 12 || day < 1 || day > new Date(Date.UTC(y,mo,0)).getUTCDate() || hh > 23 || mm > 59 || ss > 59) { out.skipped++; continue; }
+      const iso = `${y}-${pad(mo)}-${pad(day)}T${pad(hh)}:${pad(mm)}:${pad(ss)}${m[7].toUpperCase() === "EDT" ? "-04:00" : "-05:00"}`;
+      const time = parseTime(iso), sym = cleanSymbol(raw), account = String(opts.accountOverride || "Webull").trim();
+      if (!time || !sym) { out.skipped++; continue; }
+      const base = [account,sym,side,q,p,time].join("|"), n = seen[base] = (seen[base] || 0) + 1;
+      out.fills.push({ k: hash([base,"webull",n].join("|")), a: account, s: sym, asset: "stock", side, q, p, t: time, o: "", c: null });
+    }
+    out.warnings.push("Webull order history uses one average price and filled time per order, not individual executions. Fees are not in this export; check Settings and reconcile against Webull.");
+    out.warnings.push("Ticker-shaped symbols are assumed to be stocks. Other assets may be misclassified; verify the preview against Webull.");
+    if (partial) out.warnings.push(`Skipped ${partial} non-Filled order(s) with executed quantity; partial fills may be missing. Reconcile with Webull.`);
+    if (!out.fills.length) out.warnings.push("No supported filled stock orders found. Check the export and timestamps (EST/EDT).");
+    return out;
+  }
+
+  // T/D and Exec Time execution exports, as used by TradeZero-style CSVs.
+  const isTradeZeroCSV = rows => {
+    const h = (rows[0] || []).map(norm);
+    return ["account","td","sd","currency","type","side","symbol","qty","price","exectime","comm","grossproceeds","netproceeds"].every(x => h.includes(x));
+  };
+  function analyzeTradeZeroCSV(rows, opts) {
+    const h = rows[0].map(norm), ix = n => h.indexOf(n);
+    const out = { fills: [], skipped: 0, warnings: [], needsMap: false, needsDate: false,
+      headers: rows[0], headerRow: 0, mode: "fills", map: {}, source: "TradeZero-style", samples: rows.slice(1,4) };
+    const seen = {};
+    for (const r of rows.slice(1)) {
+      if (!r.some(v => String(v || "").trim())) continue;
+      const raw = String(r[ix("symbol")] || "").trim().toUpperCase();
+      const action = String(r[ix("side")] || "").trim().toUpperCase();
+      const side = ({ B: "B", BC: "B", S: "S", SS: "S" })[action];
+      const q = num(r[ix("qty")]), p = num(r[ix("price")]);
+      const d = String(r[ix("td")] || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      const t = String(r[ix("exectime")] || "").trim().match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
+      const currency = String(r[ix("currency")] || "").trim().toUpperCase();
+      const kind = String(r[ix("type")] || "").trim();
+      if (!d || !t || currency !== "USD" || /option|crypto|future|forex/i.test(kind) || !side || !/^[A-Z][A-Z0-9.-]{0,9}$/.test(raw) || !(q > 0) || !(p > 0)) { out.skipped++; continue; }
+      const mo = +d[1], day = +d[2], y = +d[3], hh = +t[1], mm = +t[2], ss = +t[3];
+      if (mo < 1 || mo > 12 || day < 1 || day > new Date(Date.UTC(y,mo,0)).getUTCDate() || hh > 23 || mm > 59 || ss > 59) { out.skipped++; continue; }
+      const time = parseTime(`${pad(mo)}/${pad(day)}/${y} ${pad(hh)}:${pad(mm)}:${pad(ss)}`), sym = cleanSymbol(raw);
+      const account = String(opts.accountOverride || r[ix("account")] || "TradeZero").trim();
+      if (!time || !sym || !account) { out.skipped++; continue; }
+      const base = [account,sym,side,q,p,time].join("|"), n = seen[base] = (seen[base] || 0) + 1;
+      out.fills.push({ k: hash([base,"tradezero",n].join("|")), a: account, s: sym, asset: "stock", side, q, p, t: time, o: "", c: null });
+    }
+    out.warnings.push("Ticker-shaped USD rows are assumed to be stocks. Verify asset types against TradeZero.");
+    out.warnings.push("T/D and Exec Time are interpreted in this computer's local time zone. Verify the export's time zone and dates.");
+    out.warnings.push("Fees and rebates are not imported from this layout; check Settings and reconcile P&L against TradeZero. Other layouts may need column mapping.");
+    if (!out.fills.length) out.warnings.push("No supported USD stock executions found in this T/D CSV.");
+    return out;
+  }
+
   function analyze(text, opts = {}) {
     const rows = parseCSV(text);
+    if (!opts.manual && isWebull(rows)) return analyzeWebull(rows, opts);
+    if (!opts.manual && isTradeZeroCSV(rows)) return analyzeTradeZeroCSV(rows, opts);
     if (!opts.manual && isTOS(rows)) return analyzeTOS(rows, opts);
     if (!opts.manual && isVEST(rows)) return analyzeVEST(rows, opts);
     const out = { fills: [], skipped: 0, warnings: [], needsMap: false, needsDate: false, headers: [], headerRow: 0, mode: "fills", map: {}, source: "auto", samples: [] };
@@ -2680,6 +2753,14 @@ const PLATFORM_GUIDES = {
     "Open the <b>desktop app</b> (the phone app can't export) and go to <b>Monitor → Account Statement</b>.",
     "Set the <b>From</b> and <b>To</b> dates and click <b>Apply</b>.",
     "Click the small <b>menu icon</b> at the top-right of the statement → <b>Export to File</b>, and drop that CSV here as-is. Stocks and futures import with their fees; options are skipped for now."]],
+  webull: ["Webull", [
+    "Request an order-history CSV from Webull and save it. See <a href='https://www.webull.com/help/faq/992-How-do-I-get-a-copy-of-my-transaction-history' target='_blank' rel='noopener'>Webull export help</a>.",
+    "Drop the CSV here. The supported layout has Symbol, Side, Status, Filled, Total Qty, Avg Price, Placed Time and Filled Time columns.",
+    "Only fully Filled ticker-shaped rows with EST/EDT timestamps are imported as one average fill per order. Ticker-shaped symbols are assumed to be stocks. Partial fills on other statuses are skipped; fees are not imported. Reconcile quantities and P&amp;L with Webull."]],
+  tradezero: ["TradeZero (T/D CSV)", [
+    "Export an executions CSV. The experimental T/D layout expects Account, T/D, S/D, Currency, Type, Side, Symbol, Qty, Price, Exec Time, Comm, Gross Proceeds and Net Proceeds.",
+    "Drop the CSV here and verify the preview. Other layouts may need column mapping; this layout has only been tested with synthetic rows.",
+    "Ticker-shaped USD rows with B, S, SS or BC sides are assumed to be stocks. T/D and Exec Time are treated as local time; fees and rebates are not imported. Reconcile dates, quantities and P&amp;L with TradeZero."]],
   other: ["Any other platform", [
     "Look for a report called <b>trade history</b>, <b>fills</b>, <b>executions</b>, <b>orders</b> or <b>performance</b>, and export or download it as <b>CSV</b>.",
     "Got an Excel file instead? Open it in Excel → <b>File → Save As → CSV</b>.",
@@ -2787,7 +2868,7 @@ function analyze(sources, manualBySource = {}) {
   const first = results[0] && results[0].r;
   const fieldsList = first ? (first.mode === "trades" ? Imp.TRADE_FIELDS : Imp.FILL_FIELDS) : [];
   const colLine = first ? fieldsList.filter(([k]) => first.map[k] !== undefined).map(([k, l]) => `${esc(l.replace(/ \(.*\)/, ""))}: <b>${esc(first.headers[first.map[k]] || "column " + (first.map[k] + 1))}</b>`).join(" · ") : "";
-  const roots = [...new Set(newTrades.map(t => t.root))];
+  const roots = [...new Set(newTrades.filter(t => t.fills.some(f => f.asset !== "stock")).map(t => t.root))];
   const unknown = roots.filter(r => !Core.POINT_VALUES[r] && !((st.instruments || {})[r] && +(st.instruments[r].pv) > 0));
   $("#imp-preview").innerHTML = `<div class="kv"><div><div class="k">Executions found</div><div class="v">${fills.length}</div></div><div><div class="k">New</div><div class="v">${fresh.length}</div></div><div><div class="k">Already imported</div><div class="v">${fills.length - fresh.length}</div></div>
     <div><div class="k">Trades</div><div class="v">${newTrades.length}</div></div><div><div class="k">Dates</div><div class="v small">${dates.length ? fmtDateShort(dates[0]) + (dates.length > 1 ? " – " + fmtDateShort(dates[dates.length - 1]) : "") : "—"}</div></div><div><div class="k">Net P&L</div><div class="v ${plClass(net)}">${fmt$(net)}</div></div></div>
