@@ -2351,6 +2351,7 @@ const Imp = (() => {
   const MCODE = "FGHJKMNQUVXZ", MNAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   function cleanSymbol(raw) {
     let s = String(raw || "").toUpperCase().trim().replace(/^\//, "").replace(/[.:@][A-Z]+$/, "");
+    s = s.replace(/^[A-Z0-9_]+:(?=[A-Z])/, "").replace(/\d!$/, "");   // TradingView: CME_MINI:MES1! → MES, CME_MINI:MESH2027 → MESH7
     let m = s.replace(/\s+/g, "").match(/^([A-Z0-9]+?)([FGHJKMNQUVXZ])(\d{1,4})$/);
     if (m) return m[1] + m[2] + m[3].slice(-1);
     m = s.replace(/\s+/g, "").match(/^([A-Z0-9]+?)(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{2,4})$/);
@@ -2390,7 +2391,7 @@ const Imp = (() => {
     qty: n => /^(qty|quantity|size|contracts|shares|lots|volume|orderqty|qtytofill|position size|positionsize|amount|units|tradesize|maxqty|stueck|stueckzahl|anzahl|menge|stk|nominal|kontrakte)$/.test(n) || has(n, "qty", "quantity", "contracts"),
     price: n => /(avgfillprice|averagefillprice|fillprice|avgprice|averageprice|execprice|executionprice|fillpx|avgpx|avgfill|tradeprice|fillavg)/.test(n) || /^(price|px|lastfillprice|lastprice|tradeprice|kurs|preis|ausfuehrungskurs|ausfuehrungspreis|durchschnittskurs)$/.test(n),
     symbol: n => /(symbol|contract|instrument|ticker|product|^sym$|security|^market$|^asset$|wertpapier|basiswert|^wkn$|^isin$|^bezeichnung$|^titel$|^produkt$)/.test(n),
-    time: n => /(updatetime|filltime|exectime|executiontime|lastupdate|lastfilltime|transacttime|timestamp|datetime|tradetime|executedat|filledat)/.test(n) || (n.includes("time") && !/(create|submit|sent|placed|expire|duration|force|zone)/.test(n)) || n === "time" || /^(zeit|uhrzeit|ausfuehrungszeit|zeitpunkt|ausfuehrungszeitpunkt|handelszeit|orderzeit|datumzeit|datumuhrzeit)$/.test(n),
+    time: n => /(updatetime|filltime|exectime|executiontime|lastupdate|lastfilltime|transacttime|timestamp|datetime|tradetime|executedat|filledat)/.test(n) || (n.includes("time") && !/(create|submit|sent|placed|placing|expire|duration|force|zone)/.test(n)) || n === "time" || /^(zeit|uhrzeit|ausfuehrungszeit|zeitpunkt|ausfuehrungszeitpunkt|handelszeit|orderzeit|datumzeit|datumuhrzeit)$/.test(n),
     date: n => (n.includes("date") && !n.includes("time") && !n.includes("expir") && !/(updated|update|created)/.test(n)) || n === "tradedate" || (n.includes("datum") && !n.includes("valuta") && !n.includes("zeit")) || n === "handelstag" || n === "schlusstag",
     account: n => /(account|acct|konto|depot)/.test(n),
     status: n => /(status|state)$/.test(n),
@@ -2414,7 +2415,7 @@ const Imp = (() => {
   // When several columns match, take the one that names the actual fill (e.g. execution_price over a limit "price").
   const PREFER = {
     price: n => /(avgfillprice|averagefillprice|fillprice|execprice|executionprice|executedprice|fillpx|avgpx|avgfill|fillavg)/.test(n),
-    time: n => /(filltime|exectime|executiontime|executedat|filledat|lastfilltime|transacttime)/.test(n)
+    time: n => /(filltime|exectime|executiontime|executedat|filledat|lastfilltime|transacttime|closingtime)/.test(n)
   };
   function byName(headers, data, keys) {
     const n = headers.map(norm), map = {}, used = new Set();
